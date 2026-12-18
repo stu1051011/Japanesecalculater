@@ -1,0 +1,2240 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>日麻選牌與點數計算機 &amp; 對局記分板</title>
+<style>
+  :root {
+    --felt-dark: #072219;
+    --felt-mid: #0f3d2e;
+    --felt-light: #14533e;
+    --ivory-50: #fcfaf2;
+    --ivory-100: #f4efe1;
+    --ivory-200: #e6dec8;
+    --ivory-300: #cfc4a8;
+    --gold: #eab308;
+    --gold-dark: #ca8a04;
+    --red: #dc2626;
+    --red-dark: #b91c1c;
+    --emerald: #059669;
+    --emerald-dark: #047857;
+    --text-dark: #1c1917;
+    --text-muted: #57534e;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+    background: radial-gradient(circle at top center, var(--felt-light) 0%, var(--felt-mid) 55%, var(--felt-dark) 100%);
+    min-height: 100vh;
+    color: var(--text-dark);
+    padding-bottom: 56px;
+    line-height: 1.45;
+  }
+  button, input, select { font-family: inherit; }
+  .hidden { display: none !important; }
+  .mono { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+  /* 頂部導覽列 */
+  header {
+    position: sticky; top: 0; z-index: 30;
+    background: rgba(7, 34, 25, 0.96);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid rgba(52, 211, 153, 0.25);
+    box-shadow: 0 4px 16px rgba(0,0,0,0.35);
+  }
+  .container { max-width: 1020px; margin: 0 auto; padding: 0 14px; }
+  .header-top {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px; padding: 10px 0;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-tile {
+    width: 32px; height: 42px; border-radius: 6px;
+    background: linear-gradient(180deg, #fff 0%, var(--ivory-200) 100%);
+    border: 1px solid var(--ivory-300); border-top: 4px solid var(--emerald);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 900; font-size: 18px; color: var(--red);
+    box-shadow: 0 2px 0 #b8ab8e;
+  }
+  .brand h1 { color: #fff; font-size: 17px; font-weight: 800; letter-spacing: 0.5px; }
+  .brand p { color: #a7f3d0; font-size: 11px; opacity: 0.85; }
+  .global-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  .seg-group {
+    display: inline-flex; background: #041811; padding: 3px; border-radius: 10px;
+    border: 1px solid rgba(52, 211, 153, 0.25);
+  }
+  .seg-btn {
+    border: none; background: transparent; color: #a7f3d0; padding: 5px 12px;
+    border-radius: 7px; font-size: 13px; font-weight: 700; cursor: pointer; transition: 0.15s;
+  }
+  .seg-btn.active-gold { background: var(--gold); color: #1c1917; }
+  .seg-btn.active-red { background: var(--red); color: #fff; }
+  .seg-btn.active-em { background: var(--emerald); color: #fff; }
+
+  .rule-toggle-btn {
+    background: var(--felt-light); color: #ecfdf5; border: 1px solid rgba(52,211,153,0.35);
+    padding: 6px 12px; border-radius: 10px; font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .rule-toggle-btn:hover { background: #1a664d; }
+
+  .rules-drawer {
+    background: #0a2e22; border-top: 1px solid rgba(52,211,153,0.2); padding: 10px 0;
+  }
+  .rules-inner {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 14px; font-size: 12px; color: #ecfdf5;
+  }
+  .rules-inner label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .rules-inner input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--gold); cursor: pointer; }
+  .sanma-rules {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+    padding-left: 12px; border-left: 1px solid rgba(52,211,153,0.3);
+  }
+
+  /* 分頁列 */
+  .tabs { display: flex; gap: 4px; overflow-x: auto; }
+  .tab-btn {
+    border: none; background: transparent; color: rgba(167, 243, 208, 0.75);
+    padding: 10px 14px; font-size: 13px; font-weight: 700; cursor: pointer;
+    border-bottom: 3px solid transparent; white-space: nowrap; transition: 0.15s;
+  }
+  .tab-btn:hover { color: #fff; }
+  .tab-btn.active { color: var(--gold); border-bottom-color: var(--gold); }
+
+  /* 卡片與按鈕 */
+  main { padding-top: 16px; }
+  .section-stack { display: flex; flex-direction: column; gap: 14px; }
+  .card {
+    background: linear-gradient(180deg, #ffffff 0%, var(--ivory-50) 100%);
+    border-radius: var(--radius); padding: 16px;
+    box-shadow: 0 4px 0 var(--ivory-300), 0 8px 20px rgba(0,0,0,0.26);
+  }
+  .felt-box {
+    background: rgba(7, 34, 25, 0.92); border-radius: 12px; padding: 14px;
+    border: 1px solid rgba(52, 211, 153, 0.25); box-shadow: inset 0 2px 10px rgba(0,0,0,0.35);
+  }
+  .btn {
+    background: linear-gradient(180deg, #fff 0%, var(--ivory-100) 100%);
+    border: 1px solid var(--ivory-300); border-radius: 10px;
+    padding: 7px 12px; font-size: 13px; font-weight: 700; color: var(--text-dark);
+    box-shadow: 0 2px 0 var(--ivory-300); cursor: pointer; transition: 0.1s;
+  }
+  .btn:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-em { background: linear-gradient(180deg, #10b981 0%, var(--emerald-dark) 100%); color: #fff; border-color: #065f46; box-shadow: 0 2px 0 #064e3b; }
+  .btn-red { background: linear-gradient(180deg, #ef4444 0%, var(--red-dark) 100%); color: #fff; border-color: #991b1b; box-shadow: 0 2px 0 #7f1d1d; }
+  .btn-gold { background: linear-gradient(180deg, #facc15 0%, var(--gold-dark) 100%); color: #1c1917; border-color: #a16207; box-shadow: 0 2px 0 #713f12; }
+  .btn-dark { background: #292524; color: #fff; border-color: #1c1917; box-shadow: 0 2px 0 #0c0a09; }
+  .btn-sm { padding: 4px 9px; font-size: 12px; border-radius: 8px; }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
+  }
+  .badge-em { background: #d1fae5; color: #065f46; }
+  .badge-red { background: #fee2e2; color: #991b1b; }
+  .badge-gold { background: #fef3c7; color: #92400e; }
+  .badge-stone { background: #e7e5e4; color: #292524; }
+
+  /* 網格佈局 */
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .grid-12 { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 14px; }
+  .col-5 { grid-column: span 5; }
+  .col-7 { grid-column: span 7; }
+  .flex-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .flex-between { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+
+  @media (max-width: 820px) {
+    .col-5, .col-7 { grid-column: span 12; }
+    .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 500px) {
+    .grid-4, .grid-3 { grid-template-columns: 1fr; }
+  }
+
+  /* 象牙白立體麻將牌 (真實 SVG 牌面) */
+  .mj-tile {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 42px; height: 58px; border-radius: 7px;
+    background: linear-gradient(165deg, #ffffff 0%, #faf6eb 72%, #e9e1ce 100%);
+    border: 1px solid #cfc4a8; border-top: 4px solid var(--emerald);
+    box-shadow: 0 3px 0 #bfb293, 0 4px 6px rgba(0,0,0,0.22);
+    cursor: pointer; user-select: none; position: relative; transition: 0.1s;
+    flex-shrink: 0; padding: 2px; overflow: hidden;
+  }
+  .mj-tile svg { width: 100%; height: 100%; display: block; }
+  .mj-tile:hover:not(:disabled) { transform: translateY(-3px); box-shadow: 0 6px 0 #bfb293, 0 8px 12px rgba(0,0,0,0.28); }
+  .mj-tile:active:not(:disabled) { transform: translateY(1px); box-shadow: 0 1px 0 #bfb293; }
+  .mj-tile:disabled { opacity: 0.3; cursor: not-allowed; filter: grayscale(70%); transform: none; }
+  .mj-tile-sm { width: 32px; height: 44px; border-top-width: 3px; box-shadow: 0 2px 0 #bfb293; border-radius: 5px; }
+  .mj-tile-win { border-top-color: var(--red); box-shadow: 0 3px 0 var(--red-dark), 0 0 12px rgba(220,38,38,0.5); }
+  .mj-tile-back { background: linear-gradient(165deg, #059669 0%, #047857 100%); border-color: #065f46; border-top-color: #34d399; }
+
+  /* 表單與計數器 */
+  .counter-box {
+    background: var(--ivory-100); border: 1px solid var(--ivory-200); border-radius: 10px;
+    padding: 6px 10px; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  }
+  .counter-btn {
+    width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--ivory-300);
+    background: #fff; font-weight: 800; cursor: pointer;
+  }
+  .input-field {
+    width: 100%; background: var(--ivory-100); border: 1px solid var(--ivory-300);
+    border-radius: 10px; padding: 7px 10px; font-size: 13px; font-weight: 700; color: var(--text-dark);
+  }
+  .label-sm { display: block; font-size: 11px; font-weight: 700; color: var(--text-muted); margin-bottom: 4px; }
+
+  /* 表格 */
+  .table-wrap { overflow-x: auto; border-radius: 10px; border: 1px solid var(--ivory-200); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { background: var(--felt-dark); color: var(--ivory-50); padding: 9px 8px; font-weight: 700; }
+  td { padding: 8px 6px; border-bottom: 1px solid var(--ivory-200); text-align: center; }
+  tr:last-child td { border-bottom: none; }
+  .td-click { cursor: pointer; transition: 0.1s; }
+  .td-click:hover { background: #d1fae5 !important; }
+  .td-mangan { background: #fef9c3; }
+
+  /* 結果數字 */
+  .big-score { font-size: 40px; font-weight: 900; color: var(--felt-dark); line-height: 1.1; }
+  .pay-box {
+    background: var(--ivory-100); border: 1px solid var(--ivory-300); border-radius: 12px;
+    padding: 12px; min-width: 250px; display: flex; flex-direction: column; gap: 6px;
+  }
+  .pay-row { display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; }
+
+  /* 記分板玩家卡 */
+  .player-card {
+    background: linear-gradient(180deg, #fff 0%, var(--ivory-50) 100%);
+    border-radius: 12px; padding: 12px; border: 2px solid transparent;
+    box-shadow: 0 3px 0 var(--ivory-300); display: flex; flex-direction: column; gap: 8px;
+  }
+  .player-card.dealer { border-color: var(--gold); }
+  .wind-tag {
+    width: 24px; height: 24px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 900; background: var(--felt-dark); color: #fff;
+  }
+  .wind-tag.oya { background: var(--gold); color: #1c1917; }
+  .player-name-input {
+    border: none; border-bottom: 1px dashed var(--ivory-300); background: transparent;
+    font-size: 14px; font-weight: 800; color: var(--text-dark); width: 92px; padding: 1px 2px;
+  }
+  .player-name-input:focus { outline: none; border-bottom-color: var(--emerald); }
+
+  /* Modal & Toast */
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,0.6);
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+  }
+  .modal-box { max-width: 360px; width: 100%; }
+  #toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 60;
+    background: var(--felt-dark); color: #fff; padding: 9px 18px; border-radius: 999px;
+    border: 1px solid var(--gold); font-size: 13px; font-weight: 700;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="container">
+    <div class="header-top">
+      <div class="brand">
+        <div class="brand-tile">中</div>
+        <div>
+          <h1>日麻選牌與點數計算機</h1>
+          <p>自動判役算符・手動飜符・對局記分板・動態速查</p>
+        </div>
+      </div>
+      <div class="global-controls">
+        <div class="seg-group">
+          <button id="btn-mode-4p" class="seg-btn">四麻</button>
+          <button id="btn-mode-3p" class="seg-btn">三麻</button>
+        </div>
+        <button id="btn-toggle-rules" class="rule-toggle-btn">⚙️ 進階規則</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 進階規則折疊面板 -->
+  <div id="rules-drawer" class="rules-drawer hidden">
+    <div class="container rules-inner">
+      <label><input type="checkbox" id="chk-kiriage"> <b>切上滿貫</b> (4飜30符 / 3飜60符進位滿貫)</label>
+      <label><input type="checkbox" id="chk-kuitan" checked> <b>食斷</b> (副露斷么九有效)</label>
+      <div id="sanma-rules-box" class="sanma-rules hidden">
+        <span style="color:var(--gold);font-weight:700;">三麻設定：</span>
+        <div class="seg-group">
+          <button id="btn-sanma-loss" class="seg-btn">自摸損</button>
+          <button id="btn-sanma-split" class="seg-btn">無自摸損</button>
+        </div>
+        <div class="seg-group">
+          <button id="btn-sanma-h200" class="seg-btn">200/本場</button>
+          <button id="btn-sanma-h300" class="seg-btn">300/本場</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 四大分頁導覽 -->
+  <div class="container">
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="hand">🀄 選牌計算</button>
+      <button class="tab-btn" data-tab="manual">🧮 手動飜符</button>
+      <button class="tab-btn" data-tab="match">📋 對局記分板</button>
+      <button class="tab-btn" data-tab="table">📊 點數速查表</button>
+    </nav>
+  </div>
+</header>
+
+<main class="container">
+
+  <!-- ======================================================== -->
+  <!-- 分頁 1：選牌計算 -->
+  <!-- ======================================================== -->
+  <section id="view-hand" class="section-stack">
+    <div id="hand-result-card" class="card"></div>
+
+    <!-- 手牌顯示區 -->
+    <div class="card" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="flex-between">
+        <div class="flex-row">
+          <strong style="font-size:14px;">目前手牌</strong>
+          <span id="hand-count-badge" class="badge badge-em mono">0 / 14 張</span>
+        </div>
+        <div class="flex-row">
+          <button class="btn btn-sm" onclick="loadPreset('pinfu')">立直平和</button>
+          <button class="btn btn-sm" onclick="loadPreset('sanshoku')">斷么三色</button>
+          <button class="btn btn-sm" onclick="loadPreset('chiitoi')">七對子</button>
+          <button class="btn btn-sm" onclick="loadPreset('chinitsu')">清一色</button>
+          <button class="btn btn-sm btn-gold" onclick="loadPreset('kokushi')">國士無雙</button>
+          <button class="btn btn-sm btn-red" onclick="loadPreset('sanma')">三麻混一色</button>
+          <button class="btn btn-sm btn-dark" onclick="clearHand()">🗑️ 清空</button>
+        </div>
+      </div>
+
+      <div class="felt-box" style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:14px;min-height:88px;">
+        <div id="display-melds" class="flex-row" style="align-items:flex-end;"></div>
+        <div style="display:flex;flex-direction:column;gap:4px;">
+          <span style="font-size:11px;color:#a7f3d0;opacity:0.8;">門前手牌（點擊移除 / 右鍵設為和了牌）</span>
+          <div id="display-hand" class="flex-row" style="gap:4px;min-height:52px;"></div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:4px;padding-left:12px;border-left:1px solid rgba(52,211,153,0.3);">
+          <span id="label-wintile" style="font-size:11px;color:var(--gold);font-weight:700;">和了牌 (榮和)</span>
+          <div id="display-wintile" style="min-width:40px;min-height:52px;display:flex;align-items:center;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 麻將牌盤與副露模式 -->
+    <div class="card" style="display:flex;flex-direction:column;gap:12px;">
+      <div class="flex-between">
+        <div class="flex-row">
+          <button id="im-hand" class="btn btn-sm" onclick="setInputMode('hand')">加入手牌</button>
+          <button id="im-chi" class="btn btn-sm" onclick="setInputMode('chi')">吃 (順子)</button>
+          <button id="im-pon" class="btn btn-sm" onclick="setInputMode('pon')">碰 (明刻)</button>
+          <button id="im-minkan" class="btn btn-sm" onclick="setInputMode('minkan')">明槓</button>
+          <button id="im-ankan" class="btn btn-sm" onclick="setInputMode('ankan')">暗槓</button>
+        </div>
+        <span id="im-hint" style="font-size:12px;color:var(--text-muted);"></span>
+      </div>
+      <div id="tile-picker" style="display:flex;flex-direction:column;gap:8px;"></div>
+    </div>
+
+    <!-- 場況與寶牌 -->
+    <div class="grid-12">
+      <div class="col-5 card" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="grid-2">
+          <button id="h-win-ron" class="btn" onclick="setHandWinType('ron')">🎯 榮和 (點炮)</button>
+          <button id="h-win-tsumo" class="btn" onclick="setHandWinType('tsumo')">✋ 自摸</button>
+        </div>
+        <div class="grid-2">
+          <div>
+            <span class="label-sm">場風</span>
+            <div id="round-wind-btns" class="grid-4" style="gap:4px;"></div>
+          </div>
+          <div>
+            <span class="label-sm">自風 (東=親家)</span>
+            <div id="seat-wind-btns" class="grid-4" style="gap:4px;"></div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="counter-box">
+            <span style="font-size:12px;font-weight:700;">本場</span>
+            <div class="flex-row" style="gap:6px;">
+              <button class="counter-btn" onclick="adjGlobal('honba',-1)">−</button>
+              <span id="h-honba" class="mono" style="font-weight:800;min-width:18px;text-align:center;">0</span>
+              <button class="counter-btn" onclick="adjGlobal('honba',1)">＋</button>
+            </div>
+          </div>
+          <div class="counter-box">
+            <span style="font-size:12px;font-weight:700;">立直棒</span>
+            <div class="flex-row" style="gap:6px;">
+              <button class="counter-btn" onclick="adjGlobal('riichi',-1)">−</button>
+              <span id="h-riichi" class="mono" style="font-weight:800;color:var(--red);min-width:18px;text-align:center;">0</span>
+              <button class="counter-btn" onclick="adjGlobal('riichi',1)">＋</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-7 card" style="display:flex;flex-direction:column;gap:12px;">
+        <div>
+          <span class="label-sm">特殊役條件 (可複選)</span>
+          <div id="special-yaku-btns" class="flex-row" style="gap:6px;"></div>
+        </div>
+        <div style="border-top:1px solid var(--ivory-200);padding-top:10px;">
+          <div class="flex-between" style="margin-bottom:6px;">
+            <span class="label-sm" style="margin:0;">寶牌設定 (僅於有役時加計)</span>
+            <span id="aka-count-badge" style="font-size:12px;font-weight:700;color:var(--red);">手牌赤寶牌：0</span>
+          </div>
+          <div class="grid-3">
+            <div class="counter-box">
+              <span style="font-size:12px;font-weight:700;">寶牌</span>
+              <div class="flex-row" style="gap:4px;">
+                <button class="counter-btn" onclick="adjDora('dora',-1)">−</button>
+                <span id="val-dora" class="mono" style="font-weight:800;">0</span>
+                <button class="counter-btn" onclick="adjDora('dora',1)">＋</button>
+              </div>
+            </div>
+            <div class="counter-box">
+              <span style="font-size:12px;font-weight:700;">裡寶牌</span>
+              <div class="flex-row" style="gap:4px;">
+                <button class="counter-btn" onclick="adjDora('ura',-1)">−</button>
+                <span id="val-ura" class="mono" style="font-weight:800;">0</span>
+                <button class="counter-btn" onclick="adjDora('ura',1)">＋</button>
+              </div>
+            </div>
+            <div id="box-kita" class="counter-box hidden" style="background:#fef2f2;border-color:#fecaca;">
+              <span style="font-size:12px;font-weight:700;color:var(--red);">拔北</span>
+              <div class="flex-row" style="gap:4px;">
+                <button class="counter-btn" onclick="adjDora('kita',-1)">−</button>
+                <span id="val-kita" class="mono" style="font-weight:800;color:var(--red);">0</span>
+                <button class="counter-btn" onclick="adjDora('kita',1)">＋</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================== -->
+  <!-- 分頁 2：手動飜符 (含符數輔助計算器) -->
+  <!-- ======================================================== -->
+  <section id="view-manual" class="section-stack hidden">
+    <div class="card">
+      <div id="m-warn" class="hidden" style="background:#fef3c7;border:1px solid #f59e0b;color:#92400e;padding:8px 12px;border-radius:10px;font-size:12px;font-weight:700;margin-bottom:12px;"></div>
+      <div class="flex-between" style="align-items:flex-start;gap:16px;">
+        <div>
+          <div class="flex-row" style="margin-bottom:8px;">
+            <span id="m-badge-mode" class="badge badge-em">四麻</span>
+            <span id="m-badge-role" class="badge badge-stone">子家・榮和</span>
+            <span id="m-badge-rank" class="badge badge-red">3飜 40符</span>
+          </div>
+          <div style="font-size:12px;color:var(--text-muted);font-weight:700;">總獲得點數 (含本場與立直棒)</div>
+          <div class="flex-row" style="align-items:baseline;gap:6px;">
+            <span id="m-total" class="big-score mono">5,200</span>
+            <span style="font-weight:700;color:var(--text-muted);">點</span>
+          </div>
+        </div>
+        <div class="pay-box">
+          <div class="flex-between" style="font-size:11px;color:var(--text-muted);font-weight:700;">
+            <span>各家支付明細</span>
+            <span id="m-base" class="mono"></span>
+          </div>
+          <div id="m-breakdown" style="display:flex;flex-direction:column;gap:4px;"></div>
+          <button class="btn btn-sm btn-dark" style="margin-top:4px;color:var(--gold);" onclick="sendManualToMatch()">📋 帶入記分板結算</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-12">
+      <div class="col-5 card" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="grid-2">
+          <button id="m-role-oya" class="btn" onclick="setManual('role','oya')">👑 親家</button>
+          <button id="m-role-ko" class="btn" onclick="setManual('role','ko')">🀄 子家</button>
+        </div>
+        <div class="grid-2">
+          <button id="m-win-ron" class="btn" onclick="setManual('winType','ron')">🎯 榮和</button>
+          <button id="m-win-tsumo" class="btn" onclick="setManual('winType','tsumo')">✋ 自摸</button>
+        </div>
+        <div class="grid-2">
+          <div class="counter-box">
+            <span style="font-size:12px;font-weight:700;">本場</span>
+            <div class="flex-row" style="gap:4px;">
+              <button class="counter-btn" onclick="adjGlobal('honba',-1)">−</button>
+              <span id="m-honba" class="mono" style="font-weight:800;">0</span>
+              <button class="counter-btn" onclick="adjGlobal('honba',1)">＋</button>
+            </div>
+          </div>
+          <div class="counter-box">
+            <span style="font-size:12px;font-weight:700;">立直棒</span>
+            <div class="flex-row" style="gap:4px;">
+              <button class="counter-btn" onclick="adjGlobal('riichi',-1)">−</button>
+              <span id="m-riichi" class="mono" style="font-weight:800;color:var(--red);">0</span>
+              <button class="counter-btn" onclick="adjGlobal('riichi',1)">＋</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-7" style="display:flex;flex-direction:column;gap:14px;">
+        <div class="card">
+          <span class="label-sm">飜數選擇</span>
+          <div id="m-han-grid" class="grid-4" style="gap:6px;"></div>
+        </div>
+        <div class="card">
+          <div class="flex-between" style="margin-bottom:6px;">
+            <span class="label-sm" style="margin:0;">符數選擇</span>
+            <button class="btn btn-sm" onclick="toggleFuHelper()">🧮 符數輔助計算器</button>
+          </div>
+          <div id="m-fu-locked" class="hidden" style="background:#d1fae5;color:#065f46;padding:6px;border-radius:8px;font-size:12px;font-weight:700;text-align:center;margin-bottom:8px;">✨ 5 飜以上固定計分，無需計算符數</div>
+          <div id="m-fu-grid" class="grid-4" style="gap:6px;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 可展開的符數輔助計算器 -->
+    <div id="fu-helper-panel" class="card hidden" style="border:2px solid var(--emerald);">
+      <div class="flex-between" style="margin-bottom:10px;">
+        <strong style="font-size:15px;">🧮 符數輔助計算器</strong>
+        <div class="flex-row">
+          <button class="btn btn-sm btn-gold" onclick="applyQuickFu(25)">七對子 (25符)</button>
+          <button class="btn btn-sm btn-em" onclick="applyQuickFu(20)">平和自摸 (20符)</button>
+          <button class="btn btn-sm" onclick="resetFuHelper()">重置</button>
+        </div>
+      </div>
+      <div class="grid-2" style="gap:10px;font-size:12px;">
+        <label class="counter-box" style="cursor:pointer;"><span>門清榮和 (+10)</span><input type="checkbox" id="fh-menzen-ron" onchange="calcFuHelper()"></label>
+        <label class="counter-box" style="cursor:pointer;"><span>自摸 (+2)</span><input type="checkbox" id="fh-tsumo" onchange="calcFuHelper()"></label>
+        <label class="counter-box" style="cursor:pointer;"><span>嵌張 / 邊張 / 單騎聽 (+2)</span><input type="checkbox" id="fh-wait" onchange="calcFuHelper()"></label>
+        <div class="counter-box">
+          <span>役牌雀頭</span>
+          <select id="fh-pair" onchange="calcFuHelper()" style="border:1px solid var(--ivory-300);border-radius:6px;padding:2px 6px;font-weight:700;">
+            <option value="0">無 (+0)</option>
+            <option value="2">單役牌 (+2)</option>
+            <option value="4">連風牌 (+4)</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid-4" style="margin-top:10px;gap:8px;font-size:12px;">
+        <div class="counter-box"><span>中張明刻 (+2)</span><div><button class="counter-btn" onclick="adjFH('mkS',-1)">−</button> <b id="fh-mkS">0</b> <button class="counter-btn" onclick="adjFH('mkS',1)">＋</button></div></div>
+        <div class="counter-box"><span>么九明刻 (+4)</span><div><button class="counter-btn" onclick="adjFH('mkY',-1)">−</button> <b id="fh-mkY">0</b> <button class="counter-btn" onclick="adjFH('mkY',1)">＋</button></div></div>
+        <div class="counter-box"><span>中張暗刻 (+4)</span><div><button class="counter-btn" onclick="adjFH('akS',-1)">−</button> <b id="fh-akS">0</b> <button class="counter-btn" onclick="adjFH('akS',1)">＋</button></div></div>
+        <div class="counter-box"><span>么九暗刻 (+8)</span><div><button class="counter-btn" onclick="adjFH('akY',-1)">−</button> <b id="fh-akY">0</b> <button class="counter-btn" onclick="adjFH('akY',1)">＋</button></div></div>
+        <div class="counter-box"><span>中張明槓 (+8)</span><div><button class="counter-btn" onclick="adjFH('mgS',-1)">−</button> <b id="fh-mgS">0</b> <button class="counter-btn" onclick="adjFH('mgS',1)">＋</button></div></div>
+        <div class="counter-box"><span>么九明槓 (+16)</span><div><button class="counter-btn" onclick="adjFH('mgY',-1)">−</button> <b id="fh-mgY">0</b> <button class="counter-btn" onclick="adjFH('mgY',1)">＋</button></div></div>
+        <div class="counter-box"><span>中張暗槓 (+16)</span><div><button class="counter-btn" onclick="adjFH('agS',-1)">−</button> <b id="fh-agS">0</b> <button class="counter-btn" onclick="adjFH('agS',1)">＋</button></div></div>
+        <div class="counter-box"><span>么九暗槓 (+32)</span><div><button class="counter-btn" onclick="adjFH('agY',-1)">−</button> <b id="fh-agY">0</b> <button class="counter-btn" onclick="adjFH('agY',1)">＋</button></div></div>
+      </div>
+      <div class="flex-between" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--ivory-200);">
+        <div style="font-size:13px;font-weight:700;">計算結果：<span id="fh-raw" class="mono">20</span> 符 → 進位 <span id="fh-final" class="mono" style="color:var(--red);font-size:18px;">30</span> 符</div>
+        <button class="btn btn-em" onclick="applyFuHelper()">套用至計算機</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================== -->
+  <!-- 分頁 3：對局記分板 -->
+  <!-- ======================================================== -->
+  <section id="view-match" class="section-stack hidden">
+    <!-- 局況儀表板 -->
+    <div class="card">
+      <div class="flex-between">
+        <div class="flex-row">
+          <span id="match-mode-badge" class="badge badge-em">四麻對局</span>
+          <span id="match-total-badge" class="badge badge-stone mono">總點數 100,000 ✓</span>
+        </div>
+        <div class="flex-row">
+          <button class="btn btn-sm btn-gold" onclick="openScreenshotModal()">📸 截圖記分板</button>
+          <button class="btn btn-sm" onclick="toggleMatchSettings()">⚙️ 新對局 / 設定</button>
+          <button id="btn-undo" class="btn btn-sm" onclick="undoMatch()">↩️ 復原上一步</button>
+        </div>
+      </div>
+
+      <!-- 折疊：新對局與規則設定 -->
+      <div id="match-settings-box" class="hidden" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--ivory-200);">
+        <div class="grid-3" style="margin-bottom:10px;">
+          <div>
+            <span class="label-sm">起始點數</span>
+            <input id="ms-start" type="number" step="1000" class="input-field mono" value="25000">
+          </div>
+          <div>
+            <span class="label-sm">返點 (基準點)</span>
+            <input id="ms-return" type="number" step="1000" class="input-field mono" value="30000" onchange="updateUma()">
+          </div>
+          <div>
+            <span class="label-sm">順位馬 (Uma)</span>
+            <select id="ms-uma" class="input-field" onchange="updateUma()"></select>
+          </div>
+        </div>
+        <div class="flex-between">
+          <span style="font-size:11px;color:var(--text-muted);">修改起始點後點擊「開始新對局」套用；返點與順位馬會即時更新排名精算。</span>
+          <button class="btn btn-sm btn-red" onclick="openResetModal()">🔄 開始新對局 (重置點數)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 牌桌局數中心與玩家卡片 -->
+    <div class="felt-box" style="display:flex;flex-direction:column;gap:14px;">
+      <div class="flex-between" style="background:rgba(4,24,17,0.85);padding:10px 14px;border-radius:10px;border:1px solid rgba(52,211,153,0.2);">
+        <div class="flex-row">
+          <strong id="match-round-text" style="color:var(--gold);font-size:18px;">東 1 局</strong>
+          <button class="btn btn-sm btn-dark" onclick="stepRound(-1)">◀</button>
+          <button class="btn btn-sm btn-dark" onclick="stepRound(1)">▶</button>
+        </div>
+        <div class="flex-row" style="gap:12px;color:#ecfdf5;font-size:12px;font-weight:700;">
+          <div class="flex-row" style="gap:5px;">
+            <span>本場</span>
+            <button class="counter-btn" onclick="adjMatchMeta('honba',-1)">−</button>
+            <span id="match-honba-text" class="mono" style="min-width:16px;text-align:center;">0</span>
+            <button class="counter-btn" onclick="adjMatchMeta('honba',1)">＋</button>
+          </div>
+          <div class="flex-row" style="gap:5px;">
+            <span style="color:var(--gold);">立直供託</span>
+            <button class="counter-btn" onclick="adjMatchMeta('riichiPool',-1)">−</button>
+            <span id="match-riichi-text" class="mono" style="color:var(--gold);min-width:16px;text-align:center;">0</span>
+            <button class="counter-btn" onclick="adjMatchMeta('riichiPool',1)">＋</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="match-players-grid" class="grid-4"></div>
+    </div>
+
+    <!-- 四種結算面板 + 順位馬點精算 -->
+    <div class="grid-12">
+      <div class="col-7 card" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="flex-between" style="border-bottom:1px solid var(--ivory-200);padding-bottom:8px;">
+          <strong style="font-size:15px;">⚡ 本局結算</strong>
+          <div class="flex-row" style="gap:4px;">
+            <button id="mtab-ron" class="btn btn-sm" onclick="setMatchTab('ron')">榮和</button>
+            <button id="mtab-tsumo" class="btn btn-sm" onclick="setMatchTab('tsumo')">自摸</button>
+            <button id="mtab-draw" class="btn btn-sm" onclick="setMatchTab('draw')">流局</button>
+            <button id="mtab-adjust" class="btn btn-sm" onclick="setMatchTab('adjust')">手動調點</button>
+          </div>
+        </div>
+
+        <div id="transfer-banner" class="hidden" style="background:#fef3c7;border:1px solid #f59e0b;color:#92400e;padding:7px 10px;border-radius:8px;font-size:12px;font-weight:700;display:flex;justify-content:space-between;">
+          <span id="transfer-text"></span>
+          <button onclick="clearTransfer()" style="border:none;background:none;font-weight:900;cursor:pointer;">✕</button>
+        </div>
+
+        <!-- 榮和 / 自摸共用表單 -->
+        <div id="mpanel-win" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="grid-2">
+            <div><span class="label-sm">和牌者 (贏家)</span><select id="mw-winner" class="input-field" onchange="renderWinPreview()"></select></div>
+            <div id="mw-loser-wrap"><span class="label-sm">放銃者 (輸家)</span><select id="mw-loser" class="input-field" onchange="renderWinPreview()"></select></div>
+          </div>
+          <div class="flex-row" style="font-size:12px;">
+            <span style="font-weight:700;color:var(--text-muted);">計分方式：</span>
+            <button id="mw-mode-hanfu" class="btn btn-sm" onclick="setWinInputMode('hanfu')">飜數 + 符數</button>
+            <button id="mw-mode-direct" class="btn btn-sm" onclick="setWinInputMode('direct')">直接輸入點數</button>
+          </div>
+          <div id="mw-box-hanfu" class="grid-2">
+            <div><span class="label-sm">飜數</span><select id="mw-han" class="input-field" onchange="renderWinPreview()"></select></div>
+            <div><span class="label-sm">符數</span><select id="mw-fu" class="input-field" onchange="renderWinPreview()"></select></div>
+          </div>
+          <div id="mw-box-direct" class="grid-2 hidden">
+            <div id="mw-dir-ron-wrap"><span class="label-sm">榮和基本點數 (不含本場/供託)</span><input id="mw-dir-ron" type="number" step="100" value="3900" class="input-field mono" oninput="renderWinPreview()"></div>
+            <div id="mw-dir-ko-wrap" class="hidden"><span class="label-sm">子家每人支付 (不含本場)</span><input id="mw-dir-ko" type="number" step="100" value="1000" class="input-field mono" oninput="renderWinPreview()"></div>
+            <div id="mw-dir-oya-wrap" class="hidden"><span class="label-sm">親家支付 (不含本場)</span><input id="mw-dir-oya" type="number" step="100" value="2000" class="input-field mono" oninput="renderWinPreview()"></div>
+          </div>
+          <div class="counter-box" style="flex-direction:column;align-items:stretch;gap:6px;">
+            <div class="flex-between" style="font-size:11px;font-weight:700;color:var(--text-muted);">
+              <span>點數變動預覽</span><span id="mw-prev-tag" style="color:var(--red);"></span>
+            </div>
+            <div id="mw-prev-deltas" class="flex-row mono" style="font-size:12px;font-weight:700;"></div>
+          </div>
+          <button class="btn btn-em" onclick="commitWin()">✓ 確認結算</button>
+        </div>
+
+        <!-- 流局表單 -->
+        <div id="mpanel-draw" class="hidden" style="display:flex;flex-direction:column;gap:10px;">
+          <div style="font-size:12px;color:var(--text-muted);">勾選本局<b>聽牌 (Tenpai)</b> 的玩家（四麻總罰符 3,000 / 三麻 2,000）：</div>
+          <div id="md-list" class="grid-2"></div>
+          <div class="counter-box" style="flex-direction:column;align-items:stretch;gap:6px;">
+            <div class="flex-between" style="font-size:11px;font-weight:700;color:var(--text-muted);">
+              <span>流局罰符預覽</span><span id="md-hint" style="color:var(--emerald-dark);"></span>
+            </div>
+            <div id="md-prev-deltas" class="flex-row mono" style="font-size:12px;font-weight:700;"></div>
+          </div>
+          <button class="btn btn-gold" onclick="commitDraw()">✓ 確認流局結算</button>
+        </div>
+
+        <!-- 手動調點 -->
+        <div id="mpanel-adjust" class="hidden" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="grid-2">
+            <div><span class="label-sm">對象玩家</span><select id="ma-player" class="input-field"></select></div>
+            <div><span class="label-sm">加減點數 (負數為扣分)</span><input id="ma-amount" type="number" step="100" value="-1000" class="input-field mono"></div>
+          </div>
+          <div><span class="label-sm">備註 (例：錯和罰符、誤觸修正)</span><input id="ma-note" type="text" placeholder="手動調點" class="input-field"></div>
+          <button class="btn btn-dark" onclick="commitAdjust()">✓ 套用手動調點</button>
+        </div>
+      </div>
+
+      <!-- 右：順位與馬點精算 -->
+      <div class="col-5 card" style="display:flex;flex-direction:column;gap:10px;">
+        <div class="flex-between">
+          <strong style="font-size:15px;">🏆 順位與馬點精算</strong>
+          <span class="badge badge-gold">即時 PT</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>順位</th><th style="text-align:left;">玩家</th><th style="text-align:right;">點數</th><th style="text-align:right;">精算 PT</th></tr></thead>
+            <tbody id="match-leaderboard"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- 歷史紀錄 -->
+    <div class="card" style="padding:0;overflow:hidden;">
+      <div class="flex-between" style="background:var(--felt-dark);color:#fff;padding:10px 14px;">
+        <strong style="font-size:14px;">📜 對局歷史紀錄</strong>
+        <span id="match-hist-count" class="mono" style="font-size:12px;color:#a7f3d0;">0 筆</span>
+      </div>
+      <div class="table-wrap" style="border:none;border-radius:0;">
+        <table>
+          <thead id="match-hist-head"></thead>
+          <tbody id="match-hist-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================== -->
+  <!-- 分頁 4：點數速查表 -->
+  <!-- ======================================================== -->
+  <section id="view-table" class="section-stack hidden">
+    <div class="card flex-between">
+      <div>
+        <div class="flex-row"><strong style="font-size:15px;">點數速查表</strong><span id="t-mode-badge" class="badge badge-em">四麻</span></div>
+        <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">點擊格子可帶入「手動飜符」檢視詳細支付（上排榮和 / 下排括號自摸）</div>
+      </div>
+      <div class="flex-row">
+        <button id="btn-t-ko" class="btn btn-sm" onclick="setTableRole('ko')">子家</button>
+        <button id="btn-t-oya" class="btn btn-sm" onclick="setTableRole('oya')">親家</button>
+      </div>
+    </div>
+    <div class="card" style="padding:0;overflow:hidden;">
+      <div class="table-wrap" style="border:none;border-radius:0;">
+        <table>
+          <thead><tr><th>符 \ 飜</th><th>1 飜</th><th>2 飜</th><th>3 飜</th><th>4 飜</th></tr></thead>
+          <tbody id="score-table-body"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card" style="padding:0;overflow:hidden;">
+      <div class="flex-between" style="background:var(--felt-dark);color:var(--gold);padding:9px 14px;font-size:13px;font-weight:700;">
+        <span>滿貫以上固定點數</span>
+        <span id="t-rule-info" style="font-size:11px;color:#a7f3d0;font-weight:400;"></span>
+      </div>
+      <div class="table-wrap" style="border:none;border-radius:0;">
+        <table>
+          <thead><tr><th>等級</th><th>飜數</th><th>榮和</th><th>自摸</th></tr></thead>
+          <tbody id="mangan-table-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<!-- 重置對局 Modal -->
+<div id="reset-modal" class="modal-backdrop hidden">
+  <div class="card modal-box" style="display:flex;flex-direction:column;gap:12px;">
+    <strong style="font-size:16px;">確認開始新對局？</strong>
+    <p style="font-size:13px;color:var(--text-muted);">所有玩家點數將重置為設定的起始點數，並清空本場、場供與歷史紀錄（玩家名稱會保留）。</p>
+    <div class="flex-row" style="justify-content:flex-end;">
+      <button class="btn btn-sm" onclick="closeResetModal()">取消</button>
+      <button class="btn btn-sm btn-red" onclick="confirmResetMatch()">確認重置</button>
+    </div>
+  </div>
+</div>
+
+<!-- 截圖預覽 Modal -->
+<div id="screenshot-modal" class="modal-backdrop hidden">
+  <div class="card" style="max-width:760px;width:100%;max-height:92vh;overflow-y:auto;display:flex;flex-direction:column;gap:12px;">
+    <div class="flex-between">
+      <strong style="font-size:16px;">📸 對局記分板成績單預覽</strong>
+      <button class="btn btn-sm" onclick="closeScreenshotModal()">✕ 關閉</button>
+    </div>
+    <div class="flex-between" style="background:var(--ivory-100);padding:8px 12px;border-radius:10px;border:1px solid var(--ivory-200);">
+      <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;cursor:pointer;">
+        <input type="checkbox" id="ss-include-history" checked onchange="renderScoreboardCanvas()" style="width:16px;height:16px;accent-color:var(--emerald);">
+        包含最近對局歷史紀錄 (最多 10 筆)
+      </label>
+      <div class="flex-row">
+        <button class="btn btn-sm btn-em" onclick="downloadScoreboardPNG()">💾 下載 PNG 圖片</button>
+        <button class="btn btn-sm btn-gold" onclick="copyScoreboardPNG()">📋 複製圖片</button>
+      </div>
+    </div>
+    <div style="background:#041811;border-radius:10px;padding:10px;text-align:center;border:1px solid rgba(52,211,153,0.3);">
+      <canvas id="ss-canvas" class="hidden"></canvas>
+      <img id="ss-preview-img" alt="日麻對局成績單預覽" style="max-width:100%;height:auto;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,0.45);">
+    </div>
+    <div style="font-size:11px;color:var(--text-muted);text-align:center;">提示：您也可以直接在預覽圖上按右鍵（或手機長按）儲存圖片。</div>
+  </div>
+</div>
+
+<div id="toast" class="hidden"></div>
+
+<script>
+// ============================================================
+// 3. 真實日本麻將牌 Inline SVG 繪製引擎
+// ============================================================
+const MAN_KANJI = ['一', '二', '三', '四', '五', '六', '七', '八', '九'];
+const PIN_POS = {
+  2: [[22,16,'#1e3a8a'],[22,42,'#1e3a8a']],
+  3: [[12,12,'#1e3a8a'],[22,29,'#dc2626'],[32,46,'#047857']],
+  4: [[13,15,'#1e3a8a'],[31,15,'#047857'],[13,43,'#047857'],[31,43,'#1e3a8a']],
+  5: [[12,13,'#1e3a8a'],[32,13,'#047857'],[22,29,'#dc2626'],[12,45,'#047857'],[32,45,'#1e3a8a']],
+  6: [[13,12,'#047857'],[31,12,'#047857'],[13,31,'#dc2626'],[31,31,'#dc2626'],[13,46,'#dc2626'],[31,46,'#dc2626']],
+  7: [[11,11,'#047857'],[22,16,'#047857'],[33,21,'#047857'],[13,34,'#dc2626'],[31,34,'#dc2626'],[13,47,'#dc2626'],[31,47,'#dc2626']],
+  8: [[13,10,'#1e3a8a'],[31,10,'#1e3a8a'],[13,23,'#1e3a8a'],[31,23,'#1e3a8a'],[13,36,'#1e3a8a'],[31,36,'#1e3a8a'],[13,48,'#1e3a8a'],[31,48,'#1e3a8a']],
+  9: [[10,12,'#047857'],[22,12,'#047857'],[34,12,'#047857'],[10,29,'#dc2626'],[22,29,'#dc2626'],[34,29,'#dc2626'],[10,46,'#1e3a8a'],[22,46,'#1e3a8a'],[34,46,'#1e3a8a']]
+};
+const SOU_POS = {
+  2: [[22,16,'#047857'],[22,42,'#1e3a8a']],
+  3: [[22,15,'#047857'],[13,42,'#047857'],[31,42,'#047857']],
+  4: [[13,16,'#1e3a8a'],[31,16,'#047857'],[13,42,'#047857'],[31,42,'#1e3a8a']],
+  5: [[11,15,'#047857'],[33,15,'#047857'],[22,29,'#dc2626'],[11,43,'#047857'],[33,43,'#047857']],
+  6: [[11,15,'#047857'],[22,15,'#047857'],[33,15,'#047857'],[11,43,'#1e3a8a'],[22,43,'#1e3a8a'],[33,43,'#1e3a8a']],
+  7: [[22,10,'#dc2626'],[11,29,'#047857'],[22,29,'#047857'],[33,29,'#047857'],[11,47,'#1e3a8a'],[22,47,'#1e3a8a'],[33,47,'#1e3a8a']],
+  8: [[11,13,'#047857'],[22,13,'#047857'],[33,13,'#047857'],[17,29,'#047857'],[27,29,'#047857'],[11,45,'#1e3a8a'],[22,45,'#1e3a8a'],[33,45,'#1e3a8a']],
+  9: [[11,11,'#047857'],[22,11,'#dc2626'],[33,11,'#047857'],[11,29,'#047857'],[22,29,'#dc2626'],[33,29,'#047857'],[11,47,'#1e3a8a'],[22,47,'#dc2626'],[33,47,'#1e3a8a']]
+};
+
+function drawPinCircle(cx, cy, r, col) {
+  return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${col}"/>
+    <circle cx="${cx}" cy="${cy}" r="${(r * 0.65).toFixed(1)}" fill="none" stroke="#fff" stroke-width="1.1"/>
+    <circle cx="${cx}" cy="${cy}" r="${(r * 0.28).toFixed(1)}" fill="#fff"/>`;
+}
+
+function drawBamboo(cx, cy, h, col) {
+  const w = 5.6, x = cx - w / 2, y = cy - h / 2;
+  return `<g>
+    <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w}" height="${h}" rx="2.6" fill="${col}"/>
+    <line x1="${cx}" y1="${(y + 2).toFixed(1)}" x2="${cx}" y2="${(y + h - 2).toFixed(1)}" stroke="#fff" stroke-width="1" opacity="0.65"/>
+    <line x1="${(x - 0.5).toFixed(1)}" y1="${cy}" x2="${(x + w + 0.5).toFixed(1)}" y2="${cy}" stroke="#faf6eb" stroke-width="1.3"/>
+  </g>`;
+}
+
+function createTileSVG(id, red) {
+  let body = '';
+  const serif = "'Noto Serif TC','PMingLiU','Songti TC',serif";
+  if (id < 9) {
+    // 萬子
+    const topCol = red ? '#dc2626' : '#18181b';
+    body = `<text x="22" y="23" text-anchor="middle" font-family="${serif}" font-size="19" font-weight="900" fill="${topCol}">${MAN_KANJI[id]}</text>
+      <text x="22" y="48" text-anchor="middle" font-family="${serif}" font-size="22" font-weight="900" fill="#dc2626">萬</text>`;
+  } else if (id < 18) {
+    // 筒子
+    const n = id - 8;
+    if (n === 1) {
+      body = `<circle cx="22" cy="29" r="15.5" fill="#1e3a8a"/>
+        <circle cx="22" cy="29" r="12.5" fill="none" stroke="#fff" stroke-width="1.4" stroke-dasharray="3 2"/>
+        <circle cx="22" cy="29" r="9.5" fill="#047857"/>
+        <circle cx="22" cy="29" r="6" fill="#dc2626"/>
+        <circle cx="22" cy="29" r="2.2" fill="#fef08a"/>`;
+    } else {
+      const r = n >= 7 ? 5.1 : (n >= 5 ? 5.6 : 6.4);
+      body = PIN_POS[n].map(([cx, cy, c]) => drawPinCircle(cx, cy, r, red ? '#dc2626' : c)).join('');
+    }
+  } else if (id < 27) {
+    // 索子
+    const n = id - 17;
+    if (n === 1) {
+      // 經典日麻一索孔雀圖案
+      body = `<g>
+        <path d="M22 10 C27 10 29 14 26 19 C32 22 35 28 33 36 C31 44 26 49 22 49 C18 49 13 44 11 36 C9 28 12 22 18 19 C15 14 17 10 22 10 Z" fill="#047857"/>
+        <path d="M22 19 C26 22 28 30 22 44 C16 30 18 22 22 19 Z" fill="#dc2626"/>
+        <circle cx="22" cy="14" r="3.2" fill="#dc2626"/>
+        <circle cx="22" cy="13.5" r="1.2" fill="#fef08a"/>
+        <path d="M16 47 L22 43 L28 47" fill="none" stroke="#ca8a04" stroke-width="2" stroke-linecap="round"/>
+      </g>`;
+    } else {
+      const h = n >= 7 ? 14.5 : (n >= 5 ? 16.5 : 19);
+      body = SOU_POS[n].map(([cx, cy, c]) => drawBamboo(cx, cy, h, red ? '#dc2626' : c)).join('');
+    }
+  } else if (id === 31) {
+    // 白板（真實雙層微凹線框）
+    body = `<rect x="7" y="7" width="30" height="44" rx="4" fill="none" stroke="#cbd5e1" stroke-width="1.5"/>
+      <rect x="10" y="10" width="24" height="38" rx="2.5" fill="none" stroke="#94a3b8" stroke-width="0.9" stroke-dasharray="2 1.5"/>`;
+  } else {
+    // 東南西北發中
+    const col = id === 32 ? '#047857' : (id === 33 ? '#dc2626' : '#18181b');
+    body = `<text x="22" y="40" text-anchor="middle" font-family="${serif}" font-size="30" font-weight="900" fill="${col}">${HONOR_CHARS[id - 27]}</text>`;
+  }
+  const akaMark = red ? `<circle cx="37" cy="8" r="3" fill="#dc2626" stroke="#fef08a" stroke-width="1"/>` : '';
+  return `<svg viewBox="0 0 44 58" xmlns="http://www.w3.org/2000/svg">${body}${akaMark}</svg>`;
+}
+
+function tileHTML(id, red, size, extraCls, attrs) {
+  const sz = size === 'sm' ? 'mj-tile-sm' : '';
+  return `<button type="button" class="mj-tile ${sz} ${extraCls || ''}" ${attrs || ''}>${createTileSVG(id, red)}</button>`;
+}
+
+// ============================================================
+// 1. 安全儲存與共用工具
+// ============================================================
+function safeGetStorage(key) {
+  try { return window.localStorage.getItem(key); } catch (e) { return null; }
+}
+function safeSetStorage(key, val) {
+  try { window.localStorage.setItem(key, val); } catch (e) {}
+}
+function fmt(n) { return Number(n || 0).toLocaleString('zh-TW'); }
+function ceil100(v) { return Math.ceil(v / 100) * 100; }
+
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  el.textContent = '✓ ' + msg;
+  el.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), 2200);
+}
+
+// ============================================================
+// 2. 常數與全域狀態
+// ============================================================
+const MATCH_KEY = 'riichi_mj_match_v2';
+const WIND_MAP = { 27: '東', 28: '南', 29: '西', 30: '北' };
+const HONOR_CHARS = ['東', '南', '西', '北', '白', '發', '中'];
+const HAN_OPTS = [
+  { v: 1, l: '1 飜' }, { v: 2, l: '2 飜' }, { v: 3, l: '3 飜' }, { v: 4, l: '4 飜' },
+  { v: 5, l: '5 飜', s: '滿貫' }, { v: 6, l: '6 飜', s: '跳滿' }, { v: 7, l: '7 飜', s: '跳滿' },
+  { v: 8, l: '8 飜', s: '倍滿' }, { v: 11, l: '11 飜', s: '三倍滿' },
+  { v: 13, l: '13 飜+', s: '累計役滿', g: 1 }, { v: 20, l: '役滿', s: '1倍', g: 1 }, { v: 40, l: '兩倍役滿', s: '2倍', g: 1 }
+];
+const FU_OPTS = [
+  { v: 20, s: '平和自摸' }, { v: 25, s: '七對子' }, { v: 30 }, { v: 40 },
+  { v: 50 }, { v: 60 }, { v: 70 }, { v: 80 }, { v: 90 }, { v: 100 }, { v: 110 }
+];
+const SPECIAL_YAKU = [
+  { k: 'riichi', l: '立直' }, { k: 'doubleRiichi', l: '雙立直' }, { k: 'ippatsu', l: '一發' },
+  { k: 'rinshan', l: '嶺上開花' }, { k: 'chankan', l: '搶槓' }, { k: 'haitei', l: '海底/河底' },
+  { k: 'tenhou', l: '天和' }, { k: 'chiihou', l: '地和' }
+];
+const UMA_4P = {
+  '10-20': { label: '10-20 (+20/+10/-10/-20)', v: [20, 10, -10, -20] },
+  '10-30': { label: '10-30 (+30/+10/-10/-30)', v: [30, 10, -10, -30] },
+  '5-15':  { label: '5-15 (+15/+5/-5/-15)', v: [15, 5, -5, -15] },
+  'none':  { label: '無馬點 (0/0/0/0)', v: [0, 0, 0, 0] }
+};
+const UMA_3P = {
+  '20-0': { label: '20-0--20 (+20/0/-20)', v: [20, 0, -20] },
+  '30-0': { label: '30-0--30 (+30/0/-30)', v: [30, 0, -30] },
+  '10-0': { label: '10-0--10 (+10/0/-10)', v: [10, 0, -10] },
+  'none': { label: '無馬點 (0/0/0)', v: [0, 0, 0] }
+};
+
+const state = {
+  tab: 'hand', mode: '4p',
+  kiriageMangan: false, kuitan: true,
+  sanmaTsumo: 'loss', sanmaHonba: 200,
+  honba: 0, riichi: 0,
+  inputMode: 'hand', melds: [], hand: [], winTile: null,
+  handWinType: 'ron', roundWind: 27, seatWind: 28,
+  dora: 0, ura: 0, kita: 0,
+  flags: { riichi: false, doubleRiichi: false, ippatsu: false, rinshan: false, chankan: false, haitei: false, tenhou: false, chiihou: false },
+  manual: { role: 'ko', winType: 'ron', han: 3, fu: 40 },
+  fh: { mkS: 0, mkY: 0, akS: 0, akY: 0, mgS: 0, mgY: 0, agS: 0, agY: 0 },
+  tableRole: 'ko'
+};
+
+let match = {
+  mode: '4p', startPoints: 25000, returnPoints: 30000, umaPreset: '10-20',
+  roundIndex: 0, honba: 0, riichiPool: 0,
+  players: [
+    { name: '玩家 A', score: 25000, riichi: false },
+    { name: '玩家 B', score: 25000, riichi: false },
+    { name: '玩家 C', score: 25000, riichi: false },
+    { name: '玩家 D', score: 25000, riichi: false }
+  ],
+  history: [], undoStack: [],
+  actionTab: 'ron', winInputMode: 'hanfu', transferNote: ''
+};
+
+// ============================================================
+// 4. 日麻核心算點引擎
+// ============================================================
+function getBaseAndRank(han, fu, kiriage, yakumanMult) {
+  if (yakumanMult > 0) {
+    const names = ['', '役滿', '兩倍役滿', '三倍役滿', '四倍役滿'];
+    return { base: 8000 * yakumanMult, rank: names[yakumanMult] || (yakumanMult + '倍役滿') };
+  }
+  if (han >= 40) return { base: 16000, rank: '兩倍役滿' };
+  if (han >= 20) return { base: 8000, rank: '役滿' };
+  if (han >= 13) return { base: 8000, rank: '累計役滿' };
+  if (han >= 11) return { base: 6000, rank: '三倍滿' };
+  if (han >= 8)  return { base: 4000, rank: '倍滿' };
+  if (han >= 6)  return { base: 3000, rank: '跳滿' };
+  if (han === 5) return { base: 2000, rank: '滿貫' };
+  const base = fu * Math.pow(2, han + 2);
+  const isKiri = kiriage && ((han === 4 && fu === 30) || (han === 3 && fu === 60));
+  if (base >= 2000 || isKiri) return { base: 2000, rank: isKiri ? '切上滿貫' : '滿貫' };
+  return { base, rank: `${han}飜 ${fu}符` };
+}
+
+function calcScore(p) {
+  const { base, rank } = getBaseAndRank(p.han, p.fu, p.kiriageMangan, p.yakumanMult || 0);
+  const riichiBonus = (p.riichi || 0) * 1000;
+  let ronPay = 0, tsumoOyaPay = 0, tsumoKoPay = 0, totalFromPlayers = 0, sanmaLoss = 0;
+
+  if (p.winType === 'ron') {
+    const raw = p.role === 'oya' ? ceil100(base * 6) : ceil100(base * 4);
+    const hTotal = (p.honba || 0) * (p.mode === '4p' ? 300 : p.sanmaHonba);
+    ronPay = raw + hTotal;
+    totalFromPlayers = ronPay;
+  } else {
+    const hPer = (p.honba || 0) * 100;
+    if (p.mode === '4p') {
+      if (p.role === 'oya') {
+        tsumoKoPay = ceil100(base * 2) + hPer;
+        totalFromPlayers = tsumoKoPay * 3;
+      } else {
+        tsumoOyaPay = ceil100(base * 2) + hPer;
+        tsumoKoPay = ceil100(base) + hPer;
+        totalFromPlayers = tsumoOyaPay + tsumoKoPay * 2;
+      }
+    } else {
+      if (p.sanmaTsumo === 'loss') {
+        if (p.role === 'oya') {
+          tsumoKoPay = ceil100(base * 2) + hPer;
+          totalFromPlayers = tsumoKoPay * 2;
+          sanmaLoss = ceil100(base * 2);
+        } else {
+          tsumoOyaPay = ceil100(base * 2) + hPer;
+          tsumoKoPay = ceil100(base) + hPer;
+          totalFromPlayers = tsumoOyaPay + tsumoKoPay;
+          sanmaLoss = ceil100(base);
+        }
+      } else {
+        if (p.role === 'oya') {
+          tsumoKoPay = ceil100(base * 3) + hPer;
+          totalFromPlayers = tsumoKoPay * 2;
+        } else {
+          tsumoOyaPay = ceil100(base * 2.5) + hPer;
+          tsumoKoPay = ceil100(base * 1.5) + hPer;
+          totalFromPlayers = tsumoOyaPay + tsumoKoPay;
+        }
+      }
+    }
+  }
+  return { base, rank, ronPay, tsumoOyaPay, tsumoKoPay, totalScore: totalFromPlayers + riichiBonus, sanmaLoss };
+}
+
+// ============================================================
+// 5. 自動判役與算符引擎
+// ============================================================
+const isTerm = id => id < 27 && (id % 9 === 0 || id % 9 === 8);
+const isHonor = id => id >= 27;
+const isYaochu = id => isTerm(id) || isHonor(id);
+const isSimple = id => id < 27 && id % 9 > 0 && id % 9 < 8;
+const suitOf = id => id < 9 ? 0 : (id < 18 ? 1 : (id < 27 ? 2 : 3));
+const YAOCHU_ALL = [0, 8, 9, 17, 18, 26, 27, 28, 29, 30, 31, 32, 33];
+const GREEN_SET = new Set([19, 20, 21, 23, 25, 32]);
+
+function evaluateHand() {
+  const count = state.melds.length * 3 + state.hand.length + (state.winTile ? 1 : 0);
+  if (count < 14 || !state.winTile) return { status: 'incomplete', count };
+
+  const isMenzen = state.melds.every(m => m.type === 'ankan');
+  const isTsumo = state.handWinType === 'tsumo';
+  const role = state.seatWind === 27 ? 'oya' : 'ko';
+
+  const closed = [...state.hand, state.winTile];
+  const all = [...closed, ...state.melds.flatMap(m => m.tiles)];
+  const cnt = new Array(34).fill(0);
+  closed.forEach(t => cnt[t.id]++);
+  const allCnt = new Array(34).fill(0);
+  all.forEach(t => allCnt[t.id]++);
+  const akaCnt = all.filter(t => t.red).length;
+  const cands = [];
+
+  // 國士無雙
+  if (state.melds.length === 0 && YAOCHU_ALL.every(i => cnt[i] >= 1) && YAOCHU_ALL.reduce((s, i) => s + cnt[i], 0) === 14) {
+    const is13 = cnt[state.winTile.id] === 2;
+    const yakus = [];
+    if (state.flags.tenhou && role === 'oya' && isTsumo) yakus.push({ name: '天和', isYakuman: true, mult: 1 });
+    if (state.flags.chiihou && role === 'ko' && isTsumo) yakus.push({ name: '地和', isYakuman: true, mult: 1 });
+    yakus.push({ name: is13 ? '國士無雙十三面聽' : '國士無雙', isYakuman: true, mult: is13 ? 2 : 1 });
+    const mult = yakus.reduce((s, y) => s + y.mult, 0);
+    cands.push({ hasYaku: true, yakus, yakumanMult: mult, han: 0, fu: 0, fuDetails: ['役滿固定'], score: calcScore({ ...state, role, winType: state.handWinType, han: 20, fu: 0, yakumanMult: mult }) });
+  }
+
+  // 七對子
+  if (state.melds.length === 0) {
+    let pairs = 0;
+    for (let i = 0; i < 34; i++) if (cnt[i] === 2) pairs++;
+    if (pairs === 7) cands.push(evalForm({ isChiitoi: true, pairId: null, groups: [], waitType: 'tanki', isMenzen: true, isTsumo, role, allCnt, akaCnt, winId: state.winTile.id }));
+  }
+
+  // 一般 4面子1雀頭
+  const need = 4 - state.melds.length;
+  const decomps = [];
+  function dfs(c, start, cur) {
+    if (cur.length === need) { decomps.push(cur.slice()); return; }
+    let i = start;
+    while (i < 34 && c[i] === 0) i++;
+    if (i >= 34) return;
+    if (c[i] >= 3) {
+      c[i] -= 3; cur.push({ type: 'anko', tiles: [i, i, i] });
+      dfs(c, i, cur); cur.pop(); c[i] += 3;
+    }
+    if (i < 27 && i % 9 <= 6 && c[i] >= 1 && c[i + 1] >= 1 && c[i + 2] >= 1) {
+      c[i]--; c[i + 1]--; c[i + 2]--; cur.push({ type: 'shuntsu', tiles: [i, i + 1, i + 2] });
+      dfs(c, i, cur); cur.pop(); c[i]++; c[i + 1]++; c[i + 2]++;
+    }
+  }
+
+  const openG = state.melds.map(m => ({
+    type: m.type === 'chi' ? 'shuntsu' : (m.type === 'pon' ? 'minko' : m.type),
+    tiles: m.tiles.map(t => t.id)
+  }));
+
+  for (let p = 0; p < 34; p++) {
+    if (cnt[p] >= 2) {
+      cnt[p] -= 2; decomps.length = 0; dfs(cnt, 0, []); cnt[p] += 2;
+      for (const cm of decomps) {
+        const wid = state.winTile.id;
+        if (p === wid) cands.push(evalForm({ isChiitoi: false, pairId: p, groups: [...cm, ...openG], waitType: 'tanki', isMenzen, isTsumo, role, allCnt, akaCnt, winId: wid }));
+        const seen = new Set();
+        cm.forEach((m, idx) => {
+          if (!m.tiles.includes(wid)) return;
+          const sig = m.type + m.tiles.join(',');
+          if (seen.has(sig)) return; seen.add(sig);
+          const cl = cm.map(x => ({ ...x, tiles: [...x.tiles] }));
+          let wt = 'ryanmen';
+          if (m.type === 'anko') {
+            wt = 'shanpon';
+            if (!isTsumo) cl[idx].type = 'minko';
+          } else {
+            const [a, b, c2] = m.tiles;
+            if (wid === b) wt = 'kanchan';
+            else if ((a % 9 === 0 && wid === c2) || (a % 9 === 6 && wid === a)) wt = 'penchan';
+          }
+          cands.push(evalForm({ isChiitoi: false, pairId: p, groups: [...cl, ...openG], waitType: wt, isMenzen, isTsumo, role, allCnt, akaCnt, winId: wid }));
+        });
+      }
+    }
+  }
+
+  if (cands.length === 0) return { status: 'not_winning' };
+  cands.sort((a, b) => (b.hasYaku - a.hasYaku) || (b.score.totalScore - a.score.totalScore) || (b.han - a.han) || (b.fu - a.fu));
+  return { status: 'ok', best: cands[0] };
+}
+
+function evalForm({ isChiitoi, pairId, groups, waitType, isMenzen, isTsumo, role, allCnt, akaCnt, winId }) {
+  const yakus = [], ykm = [];
+  const addY = (name, han) => yakus.push({ name, han });
+  const addYM = (name, mult = 1) => ykm.push({ name, isYakuman: true, mult });
+
+  const allIds = [];
+  for (let i = 0; i < 34; i++) for (let c = 0; c < allCnt[i]; c++) allIds.push(i);
+  const suits = new Set(allIds.filter(i => i < 27).map(suitOf));
+  const hasH = allIds.some(isHonor);
+  const kotsu = groups.filter(g => g.type !== 'shuntsu');
+  const shuntsu = groups.filter(g => g.type === 'shuntsu');
+  const ankoN = groups.filter(g => g.type === 'anko' || g.type === 'ankan').length;
+  const kanN = groups.filter(g => g.type === 'minkan' || g.type === 'ankan').length;
+
+  // 役滿
+  if (state.flags.tenhou && isMenzen && role === 'oya' && isTsumo) addYM('天和');
+  if (state.flags.chiihou && isMenzen && role === 'ko' && isTsumo) addYM('地和');
+  if (!isChiitoi && ankoN === 4) addYM(waitType === 'tanki' ? '四暗刻單騎' : '四暗刻', waitType === 'tanki' ? 2 : 1);
+  if (!isChiitoi) {
+    if ([31, 32, 33].filter(d => kotsu.some(g => g.tiles[0] === d)).length === 3) addYM('大三元');
+    const wk = [27, 28, 29, 30].filter(w => kotsu.some(g => g.tiles[0] === w)).length;
+    if (wk === 4) addYM('大四喜', 2);
+    else if (wk === 3 && [27, 28, 29, 30].includes(pairId)) addYM('小四喜');
+  }
+  if (allIds.every(isHonor)) addYM('字一色');
+  if (allIds.every(i => GREEN_SET.has(i))) addYM('綠一色');
+  if (allIds.every(isTerm)) addYM('清老頭');
+  if (kanN === 4) addYM('四槓子');
+  if (ykm.length > 0) {
+    const mult = ykm.reduce((s, y) => s + y.mult, 0);
+    return { hasYaku: true, yakus: ykm, yakumanMult: mult, han: 0, fu: 0, fuDetails: ['役滿固定'], score: calcScore({ ...state, role, winType: state.handWinType, han: 20, fu: 0, yakumanMult: mult }) };
+  }
+
+  // 一般役
+  if (state.flags.doubleRiichi && isMenzen) addY('雙立直', 2);
+  else if (state.flags.riichi && isMenzen) addY('立直', 1);
+  if (state.flags.ippatsu && isMenzen && (state.flags.riichi || state.flags.doubleRiichi)) addY('一發', 1);
+  if (isMenzen && isTsumo) addY('門前清自摸和', 1);
+  if (state.flags.chankan && !isTsumo) addY('搶槓', 1);
+  if (state.flags.rinshan && isTsumo) addY('嶺上開花', 1);
+  if (state.flags.haitei) addY(isTsumo ? '海底摸月' : '河底撈魚', 1);
+  if (allIds.every(isSimple) && (isMenzen || state.kuitan)) addY('斷么九', 1);
+
+  if (isChiitoi) {
+    addY('七對子', 2);
+    if (allIds.every(isYaochu) && hasH) addY('混老頭', 2);
+  } else {
+    const isYakuhaiP = [state.roundWind, state.seatWind, 31, 32, 33].includes(pairId);
+    if (isMenzen && shuntsu.length === 4 && !isYakuhaiP && waitType === 'ryanmen') addY('平和', 1);
+    if (isMenzen) {
+      const mp = {}; shuntsu.forEach(g => mp[g.tiles[0]] = (mp[g.tiles[0]] || 0) + 1);
+      let ps = 0; Object.values(mp).forEach(v => ps += Math.floor(v / 2));
+      if (ps === 2) addY('二盃口', 3); else if (ps === 1) addY('一盃口', 1);
+    }
+    kotsu.forEach(g => {
+      const id = g.tiles[0];
+      if (id === 31) addY('役牌：白', 1);
+      if (id === 32) addY('役牌：發', 1);
+      if (id === 33) addY('役牌：中', 1);
+      if (id === state.roundWind) addY('場風：' + WIND_MAP[id], 1);
+      if (id === state.seatWind) addY('自風：' + WIND_MAP[id], 1);
+    });
+    for (let n = 0; n <= 6; n++) {
+      if (shuntsu.some(g => g.tiles[0] === n) && shuntsu.some(g => g.tiles[0] === n + 9) && shuntsu.some(g => g.tiles[0] === n + 18)) { addY('三色同順', isMenzen ? 2 : 1); break; }
+    }
+    for (let s = 0; s < 3; s++) {
+      if (shuntsu.some(g => g.tiles[0] === s * 9) && shuntsu.some(g => g.tiles[0] === s * 9 + 3) && shuntsu.some(g => g.tiles[0] === s * 9 + 6)) { addY('一氣通貫', isMenzen ? 2 : 1); break; }
+    }
+    if (kotsu.length === 4) addY('對對和', 2);
+    if (ankoN === 3) addY('三暗刻', 2);
+    if (kanN === 3) addY('三槓子', 2);
+    const dk = [31, 32, 33].filter(d => kotsu.some(g => g.tiles[0] === d)).length;
+    if (dk === 2 && [31, 32, 33].includes(pairId)) addY('小三元', 2);
+    if (allIds.every(isYaochu) && hasH) addY('混老頭', 2);
+    else if (isTerm(pairId) && groups.every(g => g.tiles.some(isTerm)) && !hasH) addY('純全帶么九', isMenzen ? 3 : 2);
+    else if (isYaochu(pairId) && groups.every(g => g.tiles.some(isYaochu)) && hasH) addY('混全帶么九', isMenzen ? 2 : 1);
+  }
+  if (suits.size === 1) addY(hasH ? '混一色' : '清一色', hasH ? (isMenzen ? 3 : 2) : (isMenzen ? 6 : 5));
+
+  const hasYaku = yakus.length > 0;
+  if (hasYaku) {
+    if (state.dora > 0) addY('寶牌', state.dora);
+    if (akaCnt > 0) addY('赤寶牌', akaCnt);
+    if (state.ura > 0) addY('裡寶牌', state.ura);
+    if (state.mode === '3p' && state.kita > 0) addY('拔北寶牌', state.kita);
+  }
+  const totalHan = yakus.reduce((s, y) => s + y.han, 0);
+
+  // 符數
+  let fu = 30;
+  const fuDetails = [];
+  const isPinfu = yakus.some(y => y.name === '平和');
+  if (isChiitoi) { fu = 25; fuDetails.push('七對子固定 25符'); }
+  else if (isPinfu && isTsumo) { fu = 20; fuDetails.push('平和自摸固定 20符'); }
+  else {
+    let raw = 20; fuDetails.push('底符 +20');
+    if (isMenzen && !isTsumo) { raw += 10; fuDetails.push('門清榮和 +10'); }
+    if (isTsumo) { raw += 2; fuDetails.push('自摸 +2'); }
+    if (waitType === 'kanchan') { raw += 2; fuDetails.push('嵌張 +2'); }
+    else if (waitType === 'penchan') { raw += 2; fuDetails.push('邊張 +2'); }
+    else if (waitType === 'tanki') { raw += 2; fuDetails.push('單騎 +2'); }
+    if ([31, 32, 33].includes(pairId)) { raw += 2; fuDetails.push('三元雀頭 +2'); }
+    else {
+      let wf = (pairId === state.roundWind ? 2 : 0) + (pairId === state.seatWind ? 2 : 0);
+      if (wf > 0) { raw += wf; fuDetails.push(`風牌雀頭 +${wf}`); }
+    }
+    groups.forEach(g => {
+      if (g.type === 'shuntsu') return;
+      const yao = isYaochu(g.tiles[0]);
+      const fMap = { minko: yao ? 4 : 2, anko: yao ? 8 : 4, minkan: yao ? 16 : 8, ankan: yao ? 32 : 16 };
+      raw += fMap[g.type];
+      fuDetails.push(`${yao ? '么九' : '中張'}${g.type} +${fMap[g.type]}`);
+    });
+    fu = (raw === 20 && !isMenzen && !isTsumo) ? 30 : Math.ceil(raw / 10) * 10;
+    if (fu !== raw) fuDetails.push(`進位 ${raw}→${fu}符`);
+  }
+  const score = hasYaku ? calcScore({ ...state, role, winType: state.handWinType, han: totalHan, fu }) : { base: 0, rank: '無役', totalScore: 0 };
+  return { hasYaku, yakus, yakumanMult: 0, han: totalHan, fu, fuDetails, score };
+}
+
+// ============================================================
+// 6. 選牌操作與範例
+// ============================================================
+function getUsed() {
+  const cnt = new Array(34).fill(0), redUsed = { 4: false, 13: false, 22: false };
+  const add = t => { cnt[t.id]++; if (t.red) redUsed[t.id] = true; };
+  state.hand.forEach(add);
+  if (state.winTile) add(state.winTile);
+  state.melds.forEach(m => m.tiles.forEach(add));
+  return { cnt, redUsed };
+}
+
+function pickTile(id, red) {
+  const { cnt, redUsed } = getUsed();
+  const maxH = 13 - state.melds.length * 3;
+  if (state.inputMode === 'hand') {
+    if (cnt[id] >= 4 || (red && redUsed[id])) return;
+    if (state.hand.length < maxH) {
+      state.hand.push({ id, red });
+      state.hand.sort((a, b) => a.id - b.id || (a.red ? 1 : -1));
+    } else if (!state.winTile) {
+      state.winTile = { id, red };
+    } else { showToast('已滿 14 張，請先點擊手牌移除'); return; }
+  } else {
+    if (state.melds.length >= 4) { showToast('最多 4 組副露'); return; }
+    if (state.hand.length > 13 - (state.melds.length + 1) * 3) { showToast('門前手牌過多，請先移除部分手牌'); return; }
+    if (state.inputMode === 'chi') {
+      if (id >= 27) { showToast('字牌無法吃'); return; }
+      let s = id; if (id % 9 === 7) s = id - 1; if (id % 9 === 8) s = id - 2;
+      if (cnt[s] >= 4 || cnt[s + 1] >= 4 || cnt[s + 2] >= 4) { showToast('順子張數不足'); return; }
+      state.melds.push({ type: 'chi', tiles: [s, s + 1, s + 2].map(x => ({ id: x, red: red && x === id && !redUsed[x] })) });
+    } else if (state.inputMode === 'pon') {
+      if (cnt[id] + 3 > 4) { showToast('剩餘張數不足 3 張'); return; }
+      state.melds.push({ type: 'pon', tiles: [{ id, red: red && !redUsed[id] }, { id, red: false }, { id, red: false }] });
+    } else {
+      if (cnt[id] > 0) { showToast('槓子需 4 張完整牌'); return; }
+      state.melds.push({ type: state.inputMode, tiles: [{ id, red: red && !redUsed[id] }, { id, red: false }, { id, red: false }, { id, red: false }] });
+    }
+  }
+  renderAll();
+}
+
+function removeHand(i) { state.hand.splice(i, 1); renderAll(); }
+function setAsWin(e, i) {
+  e.preventDefault();
+  const t = state.hand.splice(i, 1)[0];
+  if (state.winTile) { state.hand.push(state.winTile); state.hand.sort((a, b) => a.id - b.id); }
+  state.winTile = t; renderAll(); showToast('已設為和了牌');
+}
+function removeWin() { state.winTile = null; renderAll(); }
+function removeMeld(i) { state.melds.splice(i, 1); renderAll(); }
+function clearHand() {
+  state.melds = []; state.hand = []; state.winTile = null;
+  state.dora = 0; state.ura = 0; state.kita = 0;
+  Object.keys(state.flags).forEach(k => state.flags[k] = false);
+  renderAll(); showToast('已清空手牌');
+}
+function loadPreset(name) {
+  clearHand();
+  const mk = arr => arr.map(x => typeof x === 'number' ? { id: x, red: false } : x);
+  if (name === 'pinfu') {
+    setMode('4p'); state.handWinType = 'tsumo'; state.flags.riichi = true;
+    state.hand = mk([1,2,3, 10,11,12, 19,20,21, 5,5, 14,15]); state.winTile = { id: 16, red: false };
+  } else if (name === 'sanshoku') {
+    setMode('4p'); state.handWinType = 'ron';
+    state.hand = mk([2,3,{id:4,red:true}, 11,12,{id:13,red:true}, 20,21, 5,5, 22,23,24]); state.winTile = { id: 22, red: true };
+  } else if (name === 'chiitoi') {
+    setMode('4p'); state.handWinType = 'ron'; state.flags.riichi = true;
+    state.hand = mk([0,0, 4,4, 10,10, 17,17, 20,20, 27,27, 33]); state.winTile = { id: 33, red: false };
+  } else if (name === 'chinitsu') {
+    setMode('4p'); state.handWinType = 'ron';
+    state.hand = mk([9,9,9, 10,11,12, 12,{id:13,red:true},14, 15,16,17, 17]); state.winTile = { id: 17, red: false };
+  } else if (name === 'kokushi') {
+    setMode('4p'); state.handWinType = 'ron';
+    state.hand = mk([0,8,9,17,18,26,27,28,29,30,31,32,33]); state.winTile = { id: 33, red: false };
+  } else if (name === 'sanma') {
+    setMode('3p'); state.handWinType = 'tsumo'; state.kita = 2;
+    state.melds = [{ type: 'pon', tiles: mk([32,32,32]) }];
+    state.hand = mk([18,19,20, 21,{id:22,red:true},23, 25,25, 31,31]); state.winTile = { id: 31, red: false };
+  }
+  renderAll(); showToast('已載入範例牌型');
+}
+
+// ============================================================
+// 7. 記分板核心邏輯
+// ============================================================
+function saveMatch() {
+  safeSetStorage(MATCH_KEY, JSON.stringify({ ...match, undoStack: match.undoStack.slice(-20) }));
+}
+function loadMatch() {
+  const raw = safeGetStorage(MATCH_KEY);
+  if (raw) {
+    try {
+      const p = JSON.parse(raw);
+      match = { ...match, ...p };
+      state.mode = match.mode || '4p';
+    } catch (e) {}
+  }
+}
+function pushUndo() {
+  match.undoStack.push(JSON.stringify({
+    roundIndex: match.roundIndex, honba: match.honba, riichiPool: match.riichiPool,
+    players: match.players.map(p => ({ ...p })), history: match.history.slice()
+  }));
+  if (match.undoStack.length > 25) match.undoStack.shift();
+}
+function undoMatch() {
+  if (match.undoStack.length === 0) return;
+  const prev = JSON.parse(match.undoStack.pop());
+  Object.assign(match, prev);
+  saveMatch(); renderMatchView(); showToast('已復原上一步');
+}
+function syncMatchMode(m) {
+  if (match.mode === m) return;
+  match.mode = m;
+  const n = m === '4p' ? 4 : 3;
+  match.startPoints = m === '4p' ? 25000 : 35000;
+  match.returnPoints = m === '4p' ? 30000 : 40000;
+  match.umaPreset = m === '4p' ? '10-20' : '20-0';
+  match.roundIndex = 0; match.honba = 0; match.riichiPool = 0;
+  match.history = []; match.undoStack = [];
+  const defN = ['玩家 A', '玩家 B', '玩家 C', '玩家 D'];
+  match.players = Array.from({ length: n }, (_, i) => ({
+    name: match.players[i] ? match.players[i].name : defN[i], score: match.startPoints, riichi: false
+  }));
+  saveMatch();
+}
+function pCount() { return match.mode === '4p' ? 4 : 3; }
+function dealerIdx() { return match.roundIndex % pCount(); }
+function seatWind(i) {
+  const w = match.mode === '4p' ? ['東', '南', '西', '北'] : ['東', '南', '西'];
+  return w[(i - dealerIdx() + pCount()) % pCount()];
+}
+function roundLabel(idx = match.roundIndex) {
+  const w = ['東', '南', '西', '北'][Math.floor(idx / pCount()) % 4];
+  return `${w} ${(idx % pCount()) + 1} 局`;
+}
+
+function toggleRiichi(i) {
+  pushUndo();
+  const p = match.players[i];
+  p.riichi = !p.riichi;
+  p.score += p.riichi ? -1000 : 1000;
+  match.riichiPool = Math.max(0, match.riichiPool + (p.riichi ? 1 : -1));
+  saveMatch(); renderMatchView();
+}
+function editName(i, val) {
+  match.players[i].name = val.trim() || `玩家 ${i + 1}`;
+  saveMatch(); renderMatchControls(); renderLeaderboard(); renderHistory();
+}
+function stepRound(d) { pushUndo(); match.roundIndex = Math.max(0, match.roundIndex + d); saveMatch(); renderMatchView(); }
+function adjMatchMeta(k, d) { pushUndo(); match[k] = Math.max(0, match[k] + d); saveMatch(); renderMatchView(); }
+function toggleMatchSettings() { document.getElementById('match-settings-box').classList.toggle('hidden'); }
+function openResetModal() { document.getElementById('reset-modal').classList.remove('hidden'); }
+function closeResetModal() { document.getElementById('reset-modal').classList.add('hidden'); }
+function confirmResetMatch() {
+  const sp = parseInt(document.getElementById('ms-start').value, 10);
+  if (!isNaN(sp) && sp >= 1000) match.startPoints = sp;
+  match.players.forEach(p => { p.score = match.startPoints; p.riichi = false; });
+  match.roundIndex = 0; match.honba = 0; match.riichiPool = 0;
+  match.history = []; match.undoStack = []; match.transferNote = '';
+  saveMatch(); closeResetModal(); renderMatchView(); showToast('已開始新對局');
+}
+function updateUma() {
+  const rp = parseInt(document.getElementById('ms-return').value, 10);
+  if (!isNaN(rp)) match.returnPoints = rp;
+  match.umaPreset = document.getElementById('ms-uma').value;
+  saveMatch(); renderLeaderboard();
+}
+function setMatchTab(t) { match.actionTab = t; renderMatchControls(); }
+function setWinInputMode(m) { match.winInputMode = m; renderMatchControls(); }
+function clearTransfer() { match.transferNote = ''; renderMatchControls(); }
+
+function computeWinDeltas() {
+  const n = pCount();
+  const isRon = match.actionTab === 'ron';
+  const wIdx = parseInt(document.getElementById('mw-winner').value, 10) || 0;
+  const lIdx = parseInt(document.getElementById('mw-loser').value, 10) || 0;
+  const deltas = new Array(n).fill(0);
+  if (isRon && wIdx === lIdx) return { ok: false, msg: '和牌者與放銃者不可為同一人', deltas };
+
+  const isOya = wIdx === dealerIdx();
+  const rBonus = match.riichiPool * 1000;
+  let tag = '';
+
+  if (match.winInputMode === 'hanfu') {
+    const han = parseInt(document.getElementById('mw-han').value, 10) || 1;
+    const fu = parseInt(document.getElementById('mw-fu').value, 10) || 30;
+    const res = calcScore({
+      mode: match.mode, role: isOya ? 'oya' : 'ko', winType: isRon ? 'ron' : 'tsumo',
+      han, fu, honba: match.honba, riichi: match.riichiPool,
+      kiriageMangan: state.kiriageMangan, sanmaTsumo: state.sanmaTsumo, sanmaHonba: state.sanmaHonba
+    });
+    tag = `${res.rank} (${isRon ? '榮和' : '自摸'})`;
+    if (isRon) { deltas[lIdx] -= res.ronPay; deltas[wIdx] += res.ronPay + rBonus; }
+    else {
+      for (let i = 0; i < n; i++) {
+        if (i === wIdx) continue;
+        const pay = (i === dealerIdx()) ? res.tsumoOyaPay : res.tsumoKoPay;
+        deltas[i] -= pay; deltas[wIdx] += pay;
+      }
+      deltas[wIdx] += rBonus;
+    }
+  } else {
+    tag = `自訂點數 (${isRon ? '榮和' : '自摸'})`;
+    if (isRon) {
+      const raw = parseInt(document.getElementById('mw-dir-ron').value, 10) || 0;
+      const hPay = match.honba * (match.mode === '4p' ? 300 : state.sanmaHonba);
+      deltas[lIdx] -= (raw + hPay); deltas[wIdx] += (raw + hPay + rBonus);
+    } else {
+      const koR = parseInt(document.getElementById('mw-dir-ko').value, 10) || 0;
+      const oyaR = parseInt(document.getElementById('mw-dir-oya').value, 10) || 0;
+      const hPer = match.honba * 100;
+      for (let i = 0; i < n; i++) {
+        if (i === wIdx) continue;
+        const pay = (i === dealerIdx() ? oyaR : koR) + hPer;
+        deltas[i] -= pay; deltas[wIdx] += pay;
+      }
+      deltas[wIdx] += rBonus;
+    }
+  }
+  return { ok: true, deltas, wIdx, lIdx, isOya, isRon, tag };
+}
+
+function commitWin() {
+  const c = computeWinDeltas();
+  if (!c.ok) { showToast(c.msg); return; }
+  pushUndo();
+  const rLab = roundLabel(), hBef = match.honba;
+  c.deltas.forEach((d, i) => { match.players[i].score += d; match.players[i].riichi = false; });
+  const sum = c.isRon
+    ? `${match.players[c.wIdx].name} 榮和 ${match.players[c.lIdx].name}｜${c.tag}`
+    : `${match.players[c.wIdx].name} 自摸｜${c.tag}`;
+  match.history.unshift({ round: rLab, honba: hBef, summary: sum, deltas: c.deltas });
+  match.riichiPool = 0;
+  if (c.isOya) match.honba += 1;
+  else { match.roundIndex += 1; match.honba = 0; }
+  match.transferNote = '';
+  saveMatch(); renderMatchView(); showToast('已完成結算');
+}
+
+function computeDrawDeltas() {
+  const n = pCount(), tp = [];
+  for (let i = 0; i < n; i++) {
+    const cb = document.getElementById('md-cb-' + i);
+    if (cb && cb.checked) tp.push(i);
+  }
+  const deltas = new Array(n).fill(0);
+  const pool = match.mode === '4p' ? 3000 : 2000;
+  if (tp.length > 0 && tp.length < n) {
+    const g = pool / tp.length, l = pool / (n - tp.length);
+    for (let i = 0; i < n; i++) deltas[i] = tp.includes(i) ? g : -l;
+  }
+  return { deltas, tp, dealerTp: tp.includes(dealerIdx()) };
+}
+
+function commitDraw() {
+  const c = computeDrawDeltas();
+  pushUndo();
+  const rLab = roundLabel(), hBef = match.honba;
+  c.deltas.forEach((d, i) => { match.players[i].score += d; match.players[i].riichi = false; });
+  const names = c.tp.map(i => match.players[i].name).join('、') || '全員不聽';
+  match.history.unshift({ round: rLab, honba: hBef, summary: `流局（聽牌：${names}）`, deltas: c.deltas });
+  match.honba += 1;
+  if (!c.dealerTp) match.roundIndex += 1;
+  saveMatch(); renderMatchView(); showToast('已完成流局結算');
+}
+
+function commitAdjust() {
+  const idx = parseInt(document.getElementById('ma-player').value, 10) || 0;
+  const amt = parseInt(document.getElementById('ma-amount').value, 10) || 0;
+  const note = document.getElementById('ma-note').value.trim() || '手動調點';
+  if (amt === 0) { showToast('請輸入非零點數'); return; }
+  pushUndo();
+  const deltas = new Array(pCount()).fill(0);
+  deltas[idx] = amt;
+  match.players[idx].score += amt;
+  match.history.unshift({ round: roundLabel(), honba: match.honba, summary: `${match.players[idx].name}：${note}`, deltas });
+  saveMatch(); renderMatchView(); showToast('已套用手動調點');
+}
+
+function sendHandToMatch() {
+  const ev = evaluateHand();
+  if (ev.status !== 'ok' || !ev.best.hasYaku) return;
+  const b = ev.best;
+  const hv = b.yakumanMult > 0 ? Math.min(40, b.yakumanMult * 20) : Math.min(13, b.han);
+  transferToMatch(hv, b.fu || 30, state.handWinType, `${b.score.rank} (${state.handWinType === 'ron' ? '榮和' : '自摸'})`);
+}
+function sendManualToMatch() {
+  const m = state.manual;
+  const r = calcScore({ ...state, role: m.role, winType: m.winType, han: m.han, fu: m.fu });
+  transferToMatch(m.han, m.fu, m.winType, `${r.rank} (${m.winType === 'ron' ? '榮和' : '自摸'})`);
+}
+function transferToMatch(han, fu, winType, label) {
+  match.actionTab = winType === 'ron' ? 'ron' : 'tsumo';
+  match.winInputMode = 'hanfu';
+  match.transferNote = '已帶入算點機結果：' + label;
+  state.tab = 'match';
+  renderAll();
+  const hs = document.getElementById('mw-han'), fs = document.getElementById('mw-fu');
+  if (hs) hs.value = String(han);
+  if (fs) fs.value = String(fu);
+  renderWinPreview();
+  showToast('已帶入記分板，請選擇玩家後結算');
+}
+
+// ============================================================
+// 8. 符數輔助計算器
+// ============================================================
+function toggleFuHelper() { document.getElementById('fu-helper-panel').classList.toggle('hidden'); calcFuHelper(); }
+function adjFH(k, d) { state.fh[k] = Math.max(0, Math.min(4, state.fh[k] + d)); calcFuHelper(); }
+function resetFuHelper() {
+  ['fh-menzen-ron', 'fh-tsumo', 'fh-wait'].forEach(id => document.getElementById(id).checked = false);
+  document.getElementById('fh-pair').value = '0';
+  Object.keys(state.fh).forEach(k => state.fh[k] = 0);
+  calcFuHelper();
+}
+function calcFuHelper() {
+  Object.keys(state.fh).forEach(k => document.getElementById('fh-' + k).textContent = state.fh[k]);
+  let raw = 20;
+  if (document.getElementById('fh-menzen-ron').checked) raw += 10;
+  if (document.getElementById('fh-tsumo').checked) raw += 2;
+  if (document.getElementById('fh-wait').checked) raw += 2;
+  raw += parseInt(document.getElementById('fh-pair').value, 10) || 0;
+  raw += state.fh.mkS * 2 + state.fh.mkY * 4 + state.fh.akS * 4 + state.fh.akY * 8
+       + state.fh.mgS * 8 + state.fh.mgY * 16 + state.fh.agS * 16 + state.fh.agY * 32;
+  const fin = Math.min(110, Math.max(30, Math.ceil(raw / 10) * 10));
+  document.getElementById('fh-raw').textContent = raw;
+  document.getElementById('fh-final').textContent = fin;
+}
+function applyFuHelper() {
+  state.manual.fu = parseInt(document.getElementById('fh-final').textContent, 10) || 30;
+  renderManualView(); showToast(`已套用 ${state.manual.fu} 符`);
+}
+function applyQuickFu(fu) {
+  state.manual.fu = fu;
+  if (fu === 20) state.manual.winType = 'tsumo';
+  renderManualView(); showToast(`已套用 ${fu} 符`);
+}
+
+// ============================================================
+// 9. UI 渲染函式
+// ============================================================
+function renderAll() {
+  const is4 = state.mode === '4p';
+  document.getElementById('btn-mode-4p').className = 'seg-btn ' + (is4 ? 'active-gold' : '');
+  document.getElementById('btn-mode-3p').className = 'seg-btn ' + (!is4 ? 'active-red' : '');
+  document.getElementById('chk-kiriage').checked = state.kiriageMangan;
+  document.getElementById('chk-kuitan').checked = state.kuitan;
+  document.getElementById('sanma-rules-box').classList.toggle('hidden', is4);
+  document.getElementById('btn-sanma-loss').className = 'seg-btn ' + (state.sanmaTsumo === 'loss' ? 'active-red' : '');
+  document.getElementById('btn-sanma-split').className = 'seg-btn ' + (state.sanmaTsumo === 'split' ? 'active-em' : '');
+  document.getElementById('btn-sanma-h200').className = 'seg-btn ' + (state.sanmaHonba === 200 ? 'active-em' : '');
+  document.getElementById('btn-sanma-h300').className = 'seg-btn ' + (state.sanmaHonba === 300 ? 'active-em' : '');
+
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === state.tab));
+  ['hand', 'manual', 'match', 'table'].forEach(t => document.getElementById('view-' + t).classList.toggle('hidden', state.tab !== t));
+
+  if (state.tab === 'hand') renderHandView();
+  if (state.tab === 'manual') renderManualView();
+  if (state.tab === 'match') renderMatchView();
+  if (state.tab === 'table') renderTableView();
+}
+
+function renderHandView() {
+  const is4 = state.mode === '4p';
+  if (!is4 && state.inputMode === 'chi') state.inputMode = 'hand';
+  if (!is4 && state.seatWind === 30) state.seatWind = 29;
+
+  ['hand', 'chi', 'pon', 'minkan', 'ankan'].forEach(m => {
+    const el = document.getElementById('im-' + m);
+    el.className = 'btn btn-sm ' + (state.inputMode === m ? 'btn-em' : '');
+    if (m === 'chi') el.disabled = !is4;
+  });
+  const hints = { hand: '點擊牌加入手牌（滿13張後自動設為和了牌）', chi: '點擊數牌加入順子', pon: '點擊加入 3 張明刻', minkan: '點擊加入 4 張明槓', ankan: '點擊加入 4 張暗槓' };
+  document.getElementById('im-hint').textContent = hints[state.inputMode];
+
+  const tot = state.melds.length * 3 + state.hand.length + (state.winTile ? 1 : 0);
+  document.getElementById('hand-count-badge').textContent = `${tot} / 14 張`;
+
+  document.getElementById('display-melds').innerHTML = state.melds.map((m, idx) => {
+    const lb = { chi: '吃', pon: '碰', minkan: '明槓', ankan: '暗槓' }[m.type];
+    const ts = m.tiles.map((t, ti) => (m.type === 'ankan' && (ti === 0 || ti === 3))
+      ? `<div class="mj-tile mj-tile-sm mj-tile-back"></div>`
+      : tileHTML(t.id, t.red, 'sm', '', 'disabled')).join('');
+    return `<div onclick="removeMeld(${idx})" style="background:rgba(4,24,17,0.7);padding:5px;border-radius:8px;cursor:pointer;border:1px solid rgba(52,211,153,0.3);display:flex;flex-direction:column;gap:3px;">
+      <span style="font-size:10px;color:#a7f3d0;text-align:center;">${lb} (點移除)</span>
+      <div class="flex-row" style="gap:2px;">${ts}</div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('display-hand').innerHTML = state.hand.length === 0
+    ? `<span style="color:rgba(167,243,208,0.5);font-size:12px;">請從下方牌盤點選麻將牌...</span>`
+    : state.hand.map((t, i) => tileHTML(t.id, t.red, '', '', `onclick="removeHand(${i})" oncontextmenu="setAsWin(event,${i})" title="左鍵移除 / 右鍵設為和了牌"`)).join('');
+
+  document.getElementById('label-wintile').textContent = `和了牌 (${state.handWinType === 'ron' ? '榮和' : '自摸'})`;
+  document.getElementById('display-wintile').innerHTML = state.winTile
+    ? tileHTML(state.winTile.id, state.winTile.red, '', 'mj-tile-win', 'onclick="removeWin()" title="點擊移除"')
+    : `<div style="width:38px;height:52px;border:2px dashed rgba(234,179,8,0.45);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:10px;color:rgba(234,179,8,0.7);text-align:center;">第14張</div>`;
+
+  const { cnt, redUsed } = getUsed();
+  const rows = [
+    { l: '萬', ids: is4 ? [0,1,2,3,4,5,6,7,8] : [0,8], r: is4 ? 4 : null },
+    { l: '筒', ids: [9,10,11,12,13,14,15,16,17], r: 13 },
+    { l: '索', ids: [18,19,20,21,22,23,24,25,26], r: 22 },
+    { l: '字', ids: [27,28,29,30,31,32,33], r: null }
+  ];
+  document.getElementById('tile-picker').innerHTML = rows.map(row => {
+    let html = row.ids.map(id => tileHTML(id, false, '', '', `onclick="pickTile(${id},false)" ${cnt[id] >= 4 ? 'disabled' : ''}`)).join('');
+    if (row.r !== null) html += `<span style="width:6px;"></span>` + tileHTML(row.r, true, '', '', `onclick="pickTile(${row.r},true)" title="赤寶牌" ${(cnt[row.r] >= 4 || redUsed[row.r]) ? 'disabled' : ''}`);
+    return `<div class="flex-row" style="gap:6px;"><span style="width:20px;font-size:12px;font-weight:800;color:var(--text-muted);text-align:center;">${row.l}</span><div class="flex-row" style="gap:5px;">${html}</div></div>`;
+  }).join('');
+
+  document.getElementById('h-win-ron').className = 'btn ' + (state.handWinType === 'ron' ? 'btn-red' : '');
+  document.getElementById('h-win-tsumo').className = 'btn ' + (state.handWinType === 'tsumo' ? 'btn-em' : '');
+  document.getElementById('round-wind-btns').innerHTML = [27,28,29,30].map(w => `<button class="btn btn-sm ${state.roundWind===w?'btn-em':''}" onclick="setWind('roundWind',${w})">${WIND_MAP[w]}</button>`).join('');
+  document.getElementById('seat-wind-btns').innerHTML = (is4 ? [27,28,29,30] : [27,28,29]).map(w => `<button class="btn btn-sm ${state.seatWind===w?(w===27?'btn-gold':'btn-em'):''}" onclick="setWind('seatWind',${w})">${WIND_MAP[w]}</button>`).join('');
+
+  document.getElementById('h-honba').textContent = state.honba;
+  document.getElementById('h-riichi').textContent = state.riichi;
+  document.getElementById('val-dora').textContent = state.dora;
+  document.getElementById('val-ura').textContent = state.ura;
+  document.getElementById('val-kita').textContent = state.kita;
+  document.getElementById('box-kita').classList.toggle('hidden', is4);
+  const akaC = [...state.hand, ...(state.winTile ? [state.winTile] : []), ...state.melds.flatMap(m => m.tiles)].filter(t => t.red).length;
+  document.getElementById('aka-count-badge').textContent = `手牌赤寶牌：${akaC}`;
+  document.getElementById('special-yaku-btns').innerHTML = SPECIAL_YAKU.map(y => `<button class="btn btn-sm ${state.flags[y.k]?'btn-red':''}" onclick="toggleFlag('${y.k}')">${y.l}</button>`).join('');
+
+  renderHandResult();
+}
+
+function renderHandResult() {
+  const card = document.getElementById('hand-result-card');
+  const ev = evaluateHand();
+  if (ev.status === 'incomplete') {
+    card.innerHTML = `<div class="flex-row" style="gap:12px;"><span style="font-size:26px;">🀄</span><div><strong>請選擇 14 張和牌手牌（目前 ${ev.count} / 14 張）</strong><div style="font-size:12px;color:var(--text-muted);">點擊下方牌盤組牌，或使用「範例牌型」快速體驗自動判役與算符！</div></div></div>`;
+    return;
+  }
+  if (ev.status === 'not_winning') {
+    card.innerHTML = `<div class="flex-row" style="gap:12px;color:#92400e;"><span style="font-size:26px;">🤔</span><div><strong>目前牌型尚未構成合法和牌</strong><div style="font-size:12px;">請確認是否為 4 面子 1 雀頭、七對子或國士無雙。</div></div></div>`;
+    return;
+  }
+  const b = ev.best;
+  if (!b.hasYaku) {
+    card.innerHTML = `<div class="flex-row" style="gap:12px;color:var(--red);"><span style="font-size:26px;">🚫</span><div><strong>無役（無法和牌）</strong><div style="font-size:12px;">手牌雖已和牌但無任何役種（僅寶牌不可和牌），請確認是否漏勾立直或自摸。</div></div></div>`;
+    return;
+  }
+  const role = state.seatWind === 27 ? 'oya' : 'ko';
+  const r = b.score;
+  let pay = '';
+  if (state.handWinType === 'ron') pay = `<div class="pay-row"><span>放銃者支付</span><span class="mono" style="color:var(--red);">${fmt(r.ronPay)} 點</span></div>`;
+  else if (role === 'oya') pay = `<div class="pay-row"><span>子家 ${state.mode==='4p'?3:2} 人各付</span><span class="mono" style="color:var(--emerald-dark);">${fmt(r.tsumoKoPay)} 點 ALL</span></div>`;
+  else pay = `<div class="pay-row"><span>親家支付</span><span class="mono" style="color:var(--red);">${fmt(r.tsumoOyaPay)} 點</span></div><div class="pay-row"><span>子家${state.mode==='4p'?' 2 人各付':'支付'}</span><span class="mono" style="color:var(--emerald-dark);">${fmt(r.tsumoKoPay)} 點</span></div>`;
+
+  const yHtml = b.yakus.map(y => `<span class="badge ${y.isYakuman?'badge-gold':'badge-stone'}">${y.name} <b class="mono" style="color:var(--red);">${y.isYakuman?(y.mult>1?y.mult+'倍役滿':'役滿'):y.han+'飜'}</b></span>`).join('');
+  card.innerHTML = `
+    <div class="flex-between" style="align-items:flex-start;gap:14px;">
+      <div>
+        <div class="flex-row" style="margin-bottom:6px;">
+          <span class="badge ${state.mode==='4p'?'badge-em':'badge-red'}">${state.mode==='4p'?'四麻':'三麻'}</span>
+          <span class="badge badge-stone">${role==='oya'?'親家':'子家'}・${state.handWinType==='ron'?'榮和':'自摸'}</span>
+          <span class="badge ${b.yakumanMult>0?'badge-gold':'badge-red'}">${r.rank}${b.yakumanMult===0&&b.han>=5?` (${b.han}飜)`:''}</span>
+        </div>
+        <div class="flex-row" style="align-items:baseline;gap:6px;"><span class="big-score mono">${fmt(r.totalScore)}</span><span style="font-weight:700;color:var(--text-muted);">點</span></div>
+      </div>
+      <div class="pay-box">
+        ${pay}
+        ${r.sanmaLoss > 0 ? `<div style="font-size:11px;color:var(--red);">※ 三麻自摸損：少收 ${fmt(r.sanmaLoss)} 點</div>` : ''}
+        <button class="btn btn-sm btn-dark" style="margin-top:4px;color:var(--gold);" onclick="sendHandToMatch()">📋 帶入記分板結算</button>
+      </div>
+    </div>
+    <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--ivory-200);display:flex;flex-direction:column;gap:8px;">
+      <div class="flex-row" style="gap:6px;">${yHtml}</div>
+      <div class="flex-row" style="font-size:11px;color:var(--text-muted);gap:6px;"><b style="color:var(--emerald-dark);">符數明細：</b>${b.fuDetails.map(d=>`<span style="background:var(--ivory-100);padding:2px 6px;border-radius:6px;border:1px solid var(--ivory-200);">${d}</span>`).join('')}</div>
+    </div>`;
+}
+
+function renderManualView() {
+  const m = state.manual;
+  document.getElementById('m-role-oya').className = 'btn ' + (m.role === 'oya' ? 'btn-gold' : '');
+  document.getElementById('m-role-ko').className = 'btn ' + (m.role === 'ko' ? 'btn-em' : '');
+  document.getElementById('m-win-ron').className = 'btn ' + (m.winType === 'ron' ? 'btn-red' : '');
+  document.getElementById('m-win-tsumo').className = 'btn ' + (m.winType === 'tsumo' ? 'btn-em' : '');
+  document.getElementById('m-honba').textContent = state.honba;
+  document.getElementById('m-riichi').textContent = state.riichi;
+
+  document.getElementById('m-han-grid').innerHTML = HAN_OPTS.map(o =>
+    `<button class="btn btn-sm ${m.han===o.v?(o.g?'btn-gold':'btn-red'):''}" onclick="setManual('han',${o.v})">${o.l}${o.s?`<div style="font-size:10px;opacity:0.85;">${o.s}</div>`:''}</button>`
+  ).join('');
+  const locked = m.han >= 5;
+  document.getElementById('m-fu-locked').classList.toggle('hidden', !locked);
+  document.getElementById('m-fu-grid').innerHTML = FU_OPTS.map(o =>
+    `<button class="btn btn-sm ${!locked && m.fu===o.v?'btn-em':''}" ${locked?'disabled':''} onclick="setManual('fu',${o.v})"><span class="mono">${o.v}符</span>${o.s?`<div style="font-size:10px;opacity:0.8;">${o.s}</div>`:''}</button>`
+  ).join('');
+
+  let warn = '';
+  if (!locked && m.han === 1 && (m.fu === 20 || m.fu === 25)) warn = '⚠️ 提示：1 飜 20 符或 1 飜 25 符在標準規則中不存在（七對子最少 2 飜，平和自摸最少 2 飜）。';
+  else if (!locked && m.fu === 20 && m.winType === 'ron') warn = '⚠️ 提示：榮和不存在 20 符（門清榮和平和為 30 符）。';
+  const wEl = document.getElementById('m-warn');
+  wEl.textContent = warn; wEl.classList.toggle('hidden', !warn);
+
+  const r = calcScore({ ...state, role: m.role, winType: m.winType, han: m.han, fu: m.fu });
+  document.getElementById('m-badge-mode').textContent = state.mode === '4p' ? '四麻' : '三麻';
+  document.getElementById('m-badge-role').textContent = `${m.role==='oya'?'親家':'子家'}・${m.winType==='ron'?'榮和':'自摸'}`;
+  document.getElementById('m-badge-rank').textContent = r.rank;
+  document.getElementById('m-total').textContent = fmt(r.totalScore);
+  document.getElementById('m-base').textContent = `基礎點 ${fmt(r.base)}`;
+  const bd = document.getElementById('m-breakdown');
+  if (m.winType === 'ron') bd.innerHTML = `<div class="pay-row"><span>放銃者支付</span><span class="mono" style="color:var(--red);">${fmt(r.ronPay)} 點</span></div>`;
+  else if (m.role === 'oya') bd.innerHTML = `<div class="pay-row"><span>子家 ${state.mode==='4p'?3:2} 人各付</span><span class="mono" style="color:var(--emerald-dark);">${fmt(r.tsumoKoPay)} 點 ALL</span></div>`;
+  else bd.innerHTML = `<div class="pay-row"><span>親家支付</span><span class="mono" style="color:var(--red);">${fmt(r.tsumoOyaPay)} 點</span></div><div class="pay-row"><span>子家${state.mode==='4p'?' 2 人各付':'支付'}</span><span class="mono" style="color:var(--emerald-dark);">${fmt(r.tsumoKoPay)} 點</span></div>`;
+}
+
+function renderMatchView() {
+  const is4 = match.mode === '4p', n = pCount();
+  document.getElementById('match-mode-badge').textContent = is4 ? '四麻對局 (4人)' : '三麻對局 (3人)';
+  document.getElementById('match-round-text').textContent = roundLabel();
+  document.getElementById('match-honba-text').textContent = match.honba;
+  document.getElementById('match-riichi-text').textContent = match.riichiPool;
+  document.getElementById('btn-undo').disabled = match.undoStack.length === 0;
+  document.getElementById('ms-start').value = match.startPoints;
+  document.getElementById('ms-return').value = match.returnPoints;
+
+  const curTot = match.players.reduce((s, p) => s + p.score, 0) + match.riichiPool * 1000;
+  const expTot = match.startPoints * n;
+  const tb = document.getElementById('match-total-badge');
+  tb.className = 'badge mono ' + (curTot === expTot ? 'badge-em' : 'badge-gold');
+  tb.textContent = curTot === expTot ? `總點數 ${fmt(curTot)} ✓` : `總點數 ${fmt(curTot)} (差 ${fmt(curTot - expTot)})`;
+
+  const ranked = match.players.map((p, idx) => ({ idx, s: p.score })).sort((a, b) => b.s - a.s || a.idx - b.idx);
+  const rMap = {}; ranked.forEach((x, i) => rMap[x.idx] = i + 1);
+
+  const grid = document.getElementById('match-players-grid');
+  grid.className = is4 ? 'grid-4' : 'grid-3';
+  grid.innerHTML = match.players.map((p, i) => {
+    const isD = i === dealerIdx();
+    const diff = p.score - match.startPoints;
+    const dCol = diff > 0 ? 'color:var(--emerald-dark);' : (diff < 0 ? 'color:var(--red);' : 'color:var(--text-muted);');
+    return `<div class="player-card ${isD ? 'dealer' : ''}">
+      <div class="flex-between">
+        <div class="flex-row" style="gap:6px;">
+          <span class="wind-tag ${isD ? 'oya' : ''}">${seatWind(i)}</span>
+          <input class="player-name-input" value="${p.name}" onchange="editName(${i},this.value)">
+        </div>
+        <span class="badge ${rMap[i]===1?'badge-gold':'badge-stone'}">${rMap[i]}位</span>
+      </div>
+      <div>
+        <div class="mono" style="font-size:26px;font-weight:900;color:var(--felt-dark);">${fmt(p.score)}</div>
+        <div class="mono" style="font-size:12px;font-weight:700;${dCol}">${diff > 0 ? '+' : ''}${fmt(diff)}</div>
+      </div>
+      <button class="btn btn-sm ${p.riichi ? 'btn-red' : ''}" onclick="toggleRiichi(${i})">${p.riichi ? '🔴 立直中 (點取消)' : '⚪ 立直 (-1,000)'}</button>
+    </div>`;
+  }).join('');
+
+  renderMatchControls();
+  renderLeaderboard();
+  renderHistory();
+}
+
+function renderMatchControls() {
+  ['ron', 'tsumo', 'draw', 'adjust'].forEach(t => {
+    document.getElementById('mtab-' + t).className = 'btn btn-sm ' + (match.actionTab === t ? 'btn-dark' : '');
+  });
+  const isWin = match.actionTab === 'ron' || match.actionTab === 'tsumo';
+  document.getElementById('mpanel-win').classList.toggle('hidden', !isWin);
+  document.getElementById('mpanel-draw').classList.toggle('hidden', match.actionTab !== 'draw');
+  document.getElementById('mpanel-adjust').classList.toggle('hidden', match.actionTab !== 'adjust');
+
+  const tb = document.getElementById('transfer-banner');
+  tb.classList.toggle('hidden', !(match.transferNote && isWin));
+  document.getElementById('transfer-text').textContent = match.transferNote;
+
+  const opts = match.players.map((p, i) => `<option value="${i}">${seatWind(i)}｜${p.name}</option>`).join('');
+  ['mw-winner', 'mw-loser', 'ma-player'].forEach(id => {
+    const el = document.getElementById(id), prev = el.value;
+    el.innerHTML = opts;
+    if (prev !== '' && parseInt(prev, 10) < match.players.length) el.value = prev;
+    else if (id === 'mw-loser' && match.players.length > 1) el.value = '1';
+  });
+
+  const hs = document.getElementById('mw-han');
+  if (hs.options.length === 0) { hs.innerHTML = HAN_OPTS.map(o => `<option value="${o.v}">${o.l}${o.s?' ('+o.s+')':''}</option>`).join(''); hs.value = '3'; }
+  const fs = document.getElementById('mw-fu');
+  if (fs.options.length === 0) { fs.innerHTML = FU_OPTS.map(o => `<option value="${o.v}">${o.v}符${o.s?' ('+o.s+')':''}</option>`).join(''); fs.value = '30'; }
+
+  document.getElementById('mw-loser-wrap').classList.toggle('hidden', match.actionTab !== 'ron');
+  const hf = match.winInputMode === 'hanfu';
+  document.getElementById('mw-mode-hanfu').className = 'btn btn-sm ' + (hf ? 'btn-em' : '');
+  document.getElementById('mw-mode-direct').className = 'btn btn-sm ' + (!hf ? 'btn-em' : '');
+  document.getElementById('mw-box-hanfu').classList.toggle('hidden', !hf);
+  document.getElementById('mw-box-direct').classList.toggle('hidden', hf);
+  document.getElementById('mw-dir-ron-wrap').classList.toggle('hidden', match.actionTab !== 'ron');
+  document.getElementById('mw-dir-ko-wrap').classList.toggle('hidden', match.actionTab !== 'tsumo');
+  document.getElementById('mw-dir-oya-wrap').classList.toggle('hidden', match.actionTab !== 'tsumo');
+
+  document.getElementById('md-list').innerHTML = match.players.map((p, i) =>
+    `<label class="counter-box" style="cursor:pointer;justify-content:flex-start;gap:8px;"><input type="checkbox" id="md-cb-${i}" onchange="renderDrawPreview()"><span style="font-size:12px;font-weight:700;">${seatWind(i)}｜${p.name}</span></label>`
+  ).join('');
+
+  renderWinPreview();
+  renderDrawPreview();
+}
+
+function renderWinPreview() {
+  const c = computeWinDeltas();
+  document.getElementById('mw-prev-tag').textContent = c.ok ? c.tag : '';
+  document.getElementById('mw-prev-deltas').innerHTML = !c.ok
+    ? `<span style="color:var(--red);">${c.msg}</span>`
+    : c.deltas.map((d, i) => `<span class="badge ${d>0?'badge-em':(d<0?'badge-red':'badge-stone')}">${match.players[i].name} ${d>0?'+':''}${fmt(d)}</span>`).join('');
+}
+
+function renderDrawPreview() {
+  const c = computeDrawDeltas();
+  document.getElementById('md-hint').textContent = c.dealerTp ? '親家聽牌 → 連莊' : '親家不聽 → 輪莊';
+  document.getElementById('md-prev-deltas').innerHTML = c.deltas.map((d, i) =>
+    `<span class="badge ${d>0?'badge-em':(d<0?'badge-red':'badge-stone')}">${match.players[i].name} ${d>0?'+':''}${fmt(d)}</span>`
+  ).join('');
+}
+
+function renderLeaderboard() {
+  const pre = match.mode === '4p' ? UMA_4P : UMA_3P;
+  const sel = document.getElementById('ms-uma');
+  sel.innerHTML = Object.entries(pre).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
+  if (!pre[match.umaPreset]) match.umaPreset = match.mode === '4p' ? '10-20' : '20-0';
+  sel.value = match.umaPreset;
+
+  const uma = pre[match.umaPreset].v;
+  const oka = ((match.returnPoints - match.startPoints) * pCount()) / 1000;
+  const ranked = match.players.map((p, idx) => ({ ...p, idx })).sort((a, b) => b.score - a.score || a.idx - b.idx);
+  document.getElementById('match-leaderboard').innerHTML = ranked.map((p, ri) => {
+    const pt = (p.score - match.returnPoints) / 1000 + uma[ri] + (ri === 0 ? oka : 0);
+    const col = pt > 0 ? 'color:var(--emerald-dark);' : (pt < 0 ? 'color:var(--red);' : '');
+    return `<tr><td style="font-weight:900;${ri===0?'color:var(--gold-dark);':''}">${ri+1}位</td><td style="text-align:left;font-weight:700;">${p.name}</td><td class="mono" style="text-align:right;font-weight:700;">${fmt(p.score)}</td><td class="mono" style="text-align:right;font-weight:900;${col}">${pt>=0?'+':''}${pt.toFixed(1)}</td></tr>`;
+  }).join('');
+}
+
+function renderHistory() {
+  document.getElementById('match-hist-count').textContent = `${match.history.length} 筆`;
+  document.getElementById('match-hist-head').innerHTML = `<tr><th>局數</th><th style="text-align:left;">事件摘要</th>${match.players.map(p => `<th style="text-align:right;">${p.name}</th>`).join('')}</tr>`;
+  if (match.history.length === 0) {
+    document.getElementById('match-hist-body').innerHTML = `<tr><td colspan="${match.players.length + 2}" style="padding:20px;color:var(--text-muted);">尚無對局紀錄</td></tr>`;
+    return;
+  }
+  document.getElementById('match-hist-body').innerHTML = match.history.map(h => `<tr>
+    <td style="font-weight:700;white-space:nowrap;">${h.round}${h.honba>0?' '+h.honba+'本':''}</td>
+    <td style="text-align:left;">${h.summary}</td>
+    ${h.deltas.map(d => `<td class="mono" style="text-align:right;font-weight:700;color:${d>0?'var(--emerald-dark)':(d<0?'var(--red)':'#a8a29e')};">${d>0?'+':''}${d===0?'—':fmt(d)}</td>`).join('')}
+  </tr>`).join('');
+}
+
+function renderTableView() {
+  const isOya = state.tableRole === 'oya';
+  document.getElementById('btn-t-ko').className = 'btn btn-sm ' + (!isOya ? 'btn-em' : '');
+  document.getElementById('btn-t-oya').className = 'btn btn-sm ' + (isOya ? 'btn-gold' : '');
+  document.getElementById('t-mode-badge').textContent = state.mode === '4p' ? '四麻' : '三麻';
+  document.getElementById('t-rule-info').textContent = (state.kiriageMangan ? '切上滿貫・' : '') + (state.mode === '3p' ? (state.sanmaTsumo === 'loss' ? '自摸損' : '無自摸損') : '標準四麻');
+
+  const fus = [20, 25, 30, 40, 50, 60, 70, 80, 90, 100, 110];
+  document.getElementById('score-table-body').innerHTML = fus.map(fu => {
+    const tds = [1, 2, 3, 4].map(han => {
+      if (han === 1 && (fu === 20 || fu === 25)) return `<td style="color:#d6d3d1;">—</td>`;
+      const r = calcScore({ ...state, role: state.tableRole, winType: 'ron', han, fu, honba: 0, riichi: 0 });
+      const t = calcScore({ ...state, role: state.tableRole, winType: 'tsumo', han, fu, honba: 0, riichi: 0 });
+      const isM = r.base >= 2000;
+      const tStr = (han === 2 && fu === 25) ? '—' : (isOya ? fmt(t.tsumoKoPay) + ' ALL' : `${fmt(t.tsumoKoPay)}/${fmt(t.tsumoOyaPay)}`);
+      return `<td class="td-click ${isM ? 'td-mangan' : ''}" onclick="pickFromTable(${han},${fu})"><div class="mono" style="font-weight:800;${isM?'color:var(--red);':''}">${fu===20?'—':fmt(r.ronPay)}</div><div class="mono" style="font-size:10px;color:var(--text-muted);">(${tStr})</div></td>`;
+    }).join('');
+    return `<tr><td class="mono" style="font-weight:800;background:var(--ivory-100);">${fu}符</td>${tds}</tr>`;
+  }).join('');
+
+  const mgs = [{ h: 5, n: '滿貫', l: '5飜' }, { h: 6, n: '跳滿', l: '6~7飜' }, { h: 8, n: '倍滿', l: '8~10飜' }, { h: 11, n: '三倍滿', l: '11~12飜' }, { h: 20, n: '役滿', l: '13飜+/役滿' }];
+  document.getElementById('mangan-table-body').innerHTML = mgs.map(m => {
+    const r = calcScore({ ...state, role: state.tableRole, winType: 'ron', han: m.h, fu: 30, honba: 0, riichi: 0 });
+    const t = calcScore({ ...state, role: state.tableRole, winType: 'tsumo', han: m.h, fu: 30, honba: 0, riichi: 0 });
+    return `<tr class="td-click" onclick="pickFromTable(${m.h},30)"><td style="font-weight:800;color:${m.h>=20?'var(--gold-dark)':'var(--red)'};">${m.n}</td><td>${m.l}</td><td class="mono" style="font-weight:800;">${fmt(r.ronPay)}</td><td class="mono" style="font-weight:800;color:var(--emerald-dark);">${isOya?fmt(t.tsumoKoPay)+' ALL':fmt(t.tsumoKoPay)+' / '+fmt(t.tsumoOyaPay)}</td></tr>`;
+  }).join('');
+}
+
+// ============================================================
+// 10. 互動事件與安全初始化
+// ============================================================
+function setMode(m) { state.mode = m; syncMatchMode(m); renderAll(); }
+function setInputMode(m) { state.inputMode = m; renderHandView(); }
+function setHandWinType(t) { state.handWinType = t; renderHandView(); }
+function setWind(k, w) { state[k] = w; renderHandView(); }
+function toggleFlag(k) { state.flags[k] = !state.flags[k]; renderHandView(); }
+function adjDora(k, d) { state[k] = Math.max(0, state[k] + d); renderHandView(); }
+function adjGlobal(k, d) { state[k] = Math.max(0, state[k] + d); renderAll(); }
+function setManual(k, v) { state.manual[k] = v; renderManualView(); }
+function setTableRole(r) { state.tableRole = r; renderTableView(); }
+function pickFromTable(han, fu) {
+  state.manual.role = state.tableRole; state.manual.han = han; state.manual.fu = fu;
+  if (fu === 20) state.manual.winType = 'tsumo';
+  state.tab = 'manual'; renderAll(); showToast('已帶入手動飜符計算');
+}
+
+// ============================================================
+// 11. 對局記分板 HTML5 Canvas 高解析度截圖與匯出
+// ============================================================
+function openScreenshotModal() {
+  document.getElementById('screenshot-modal').classList.remove('hidden');
+  renderScoreboardCanvas();
+}
+function closeScreenshotModal() {
+  document.getElementById('screenshot-modal').classList.add('hidden');
+}
+
+function drawRoundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function renderScoreboardCanvas() {
+  const canvas = document.getElementById('ss-canvas');
+  const includeHist = document.getElementById('ss-include-history').checked;
+  const histRows = includeHist ? match.history.slice(0, 10) : [];
+  const n = pCount();
+  const dpr = 2;
+  const W = 840;
+  const histH = includeHist ? (histRows.length > 0 ? 74 + histRows.length * 32 : 96) : 0;
+  const H = 310 + histH + 34;
+
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+
+  // 背景牌桌漸層
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#14533e');
+  bg.addColorStop(0.55, '#0f3d2e');
+  bg.addColorStop(1, '#072219');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // 外框金線裝飾
+  ctx.strokeStyle = 'rgba(234, 179, 8, 0.35)';
+  ctx.lineWidth = 2;
+  drawRoundRect(ctx, 12, 12, W - 24, H - 24, 16);
+  ctx.stroke();
+
+  // 頂部標題列
+  const now = new Date();
+  const dateStr = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 24px "PingFang TC","Microsoft JhengHei",sans-serif';
+  ctx.fillText('🀄 日麻對局成績單', 32, 54);
+
+  // 模式徽章
+  drawRoundRect(ctx, 250, 32, 74, 28, 14);
+  ctx.fillStyle = match.mode === '4p' ? '#059669' : '#dc2626';
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '700 13px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(match.mode === '4p' ? '四麻對局' : '三麻對局', 287, 51);
+
+  // 右上日期與局況
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#a7f3d0';
+  ctx.font = '600 13px monospace';
+  ctx.fillText(dateStr, W - 32, 46);
+  ctx.fillStyle = '#facc15';
+  ctx.font = '800 15px "PingFang TC","Microsoft JhengHei",sans-serif';
+  ctx.fillText(`${roundLabel()}  ｜  ${match.honba} 本場  ｜  立直供託 ${match.riichiPool} 支`, W - 32, 70);
+  ctx.textAlign = 'left';
+
+  // 計算順位與馬點 PT
+  const pre = match.mode === '4p' ? UMA_4P : UMA_3P;
+  const uma = (pre[match.umaPreset] || Object.values(pre)[0]).v;
+  const oka = ((match.returnPoints - match.startPoints) * n) / 1000;
+  const ranked = match.players.map((p, idx) => ({ ...p, idx })).sort((a, b) => b.score - a.score || a.idx - b.idx);
+  const rankInfo = {};
+  ranked.forEach((p, ri) => {
+    const pt = (p.score - match.returnPoints) / 1000 + uma[ri] + (ri === 0 ? oka : 0);
+    rankInfo[p.idx] = { rank: ri + 1, pt };
+  });
+
+  // 繪製玩家卡片
+  const gap = 14;
+  const cardW = (W - 64 - gap * (n - 1)) / n;
+  const cardY = 92;
+  const cardH = 196;
+  const rankColors = { 1: '#eab308', 2: '#94a3b8', 3: '#d97706', 4: '#64748b' };
+
+  match.players.forEach((p, i) => {
+    const x = 32 + i * (cardW + gap);
+    const isD = i === dealerIdx();
+    const ri = rankInfo[i];
+    const diff = p.score - match.startPoints;
+
+    // 卡片底色
+    drawRoundRect(ctx, x, cardY, cardW, cardH, 14);
+    ctx.fillStyle = '#fcfaf2';
+    ctx.fill();
+    ctx.lineWidth = isD ? 3 : 1;
+    ctx.strokeStyle = isD ? '#eab308' : '#cfc4a8';
+    ctx.stroke();
+
+    // 自風徽章
+    drawRoundRect(ctx, x + 12, cardY + 14, 28, 26, 6);
+    ctx.fillStyle = isD ? '#eab308' : '#072219';
+    ctx.fill();
+    ctx.fillStyle = isD ? '#1c1917' : '#ffffff';
+    ctx.font = '900 14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(seatWind(i), x + 26, cardY + 32);
+
+    // 順位徽章
+    drawRoundRect(ctx, x + cardW - 52, cardY + 14, 40, 24, 12);
+    ctx.fillStyle = rankColors[ri.rank] || '#64748b';
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 12px sans-serif';
+    ctx.fillText(`${ri.rank}位`, x + cardW - 32, cardY + 30);
+
+    // 玩家名稱
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#1c1917';
+    ctx.font = '800 16px "PingFang TC","Microsoft JhengHei",sans-serif';
+    const shortName = p.name.length > 7 ? p.name.slice(0, 7) + '…' : p.name;
+    ctx.fillText(shortName, x + 46, cardY + 33);
+    if (isD) {
+      ctx.fillStyle = '#ca8a04';
+      ctx.font = '700 11px sans-serif';
+      ctx.fillText('👑 親家', x + 46, cardY + 50);
+    }
+
+    // 目前點數
+    ctx.fillStyle = '#072219';
+    ctx.font = '900 30px ui-monospace,Consolas,monospace';
+    ctx.fillText(fmt(p.score), x + 14, cardY + 104);
+
+    // 差額
+    ctx.fillStyle = diff > 0 ? '#047857' : (diff < 0 ? '#dc2626' : '#57534e');
+    ctx.font = '700 14px ui-monospace,Consolas,monospace';
+    ctx.fillText(`${diff > 0 ? '+' : ''}${fmt(diff)} 點`, x + 14, cardY + 130);
+
+    // 分隔線 + 馬點 PT
+    ctx.strokeStyle = '#e6dec8';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x + 12, cardY + 148);
+    ctx.lineTo(x + cardW - 12, cardY + 148);
+    ctx.stroke();
+
+    ctx.fillStyle = '#57534e';
+    ctx.font = '700 12px sans-serif';
+    ctx.fillText('精算 PT', x + 14, cardY + 176);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = ri.pt > 0 ? '#047857' : (ri.pt < 0 ? '#dc2626' : '#1c1917');
+    ctx.font = '900 19px ui-monospace,Consolas,monospace';
+    ctx.fillText(`${ri.pt >= 0 ? '+' : ''}${ri.pt.toFixed(1)}`, x + cardW - 14, cardY + 178);
+    ctx.textAlign = 'left';
+  });
+
+  // 繪製最近對局歷史紀錄
+  if (includeHist) {
+    const ty = 306;
+    drawRoundRect(ctx, 32, ty, W - 64, histH, 12);
+    ctx.fillStyle = 'rgba(252, 250, 242, 0.96)';
+    ctx.fill();
+
+    // 表頭
+    drawRoundRect(ctx, 32, ty, W - 64, 34, 12);
+    ctx.fillStyle = '#072219';
+    ctx.fill();
+    ctx.fillStyle = '#facc15';
+    ctx.font = '800 13px sans-serif';
+    ctx.fillText('📜 最近對局紀錄', 46, ty + 22);
+
+    const colStart = 420;
+    const colW = (W - 48 - colStart) / n;
+    ctx.fillStyle = '#a7f3d0';
+    ctx.font = '700 12px sans-serif';
+    ctx.textAlign = 'right';
+    match.players.forEach((p, i) => {
+      const nm = p.name.length > 5 ? p.name.slice(0, 5) : p.name;
+      ctx.fillText(nm, colStart + (i + 1) * colW, ty + 22);
+    });
+    ctx.textAlign = 'left';
+
+    if (histRows.length === 0) {
+      ctx.fillStyle = '#78716c';
+      ctx.font = '600 13px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('尚無對局結算紀錄', W / 2, ty + 68);
+      ctx.textAlign = 'left';
+    } else {
+      histRows.forEach((h, idx) => {
+        const ry = ty + 34 + idx * 32;
+        if (idx % 2 === 1) {
+          ctx.fillStyle = '#f4efe1';
+          ctx.fillRect(33, ry, W - 66, 32);
+        }
+        ctx.fillStyle = '#1c1917';
+        ctx.font = '700 12px sans-serif';
+        ctx.fillText(`${h.round}${h.honba > 0 ? ' ' + h.honba + '本' : ''}`, 46, ry + 21);
+
+        ctx.fillStyle = '#44403c';
+        ctx.font = '600 12px sans-serif';
+        const sumTxt = h.summary.length > 22 ? h.summary.slice(0, 22) + '…' : h.summary;
+        ctx.fillText(sumTxt, 134, ry + 21);
+
+        ctx.textAlign = 'right';
+        ctx.font = '700 12px ui-monospace,Consolas,monospace';
+        h.deltas.forEach((d, i) => {
+          ctx.fillStyle = d > 0 ? '#047857' : (d < 0 ? '#dc2626' : '#a8a29e');
+          ctx.fillText(d === 0 ? '—' : `${d > 0 ? '+' : ''}${fmt(d)}`, colStart + (i + 1) * colW, ry + 21);
+        });
+        ctx.textAlign = 'left';
+      });
+    }
+  }
+
+  // 底部浮水印
+  ctx.fillStyle = 'rgba(167, 243, 208, 0.7)';
+  ctx.font = '600 11px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(`起始 ${fmt(match.startPoints)} / 返點 ${fmt(match.returnPoints)}・日麻選牌與點數計算機`, W / 2, H - 18);
+
+  document.getElementById('ss-preview-img').src = canvas.toDataURL('image/png');
+}
+
+function downloadScoreboardPNG() {
+  const canvas = document.getElementById('ss-canvas');
+  const now = new Date();
+  const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+  const a = document.createElement('a');
+  a.download = `riichi_scoreboard_${stamp}.png`;
+  a.href = canvas.toDataURL('image/png');
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  showToast('已下載 PNG 成績單');
+}
+
+function copyScoreboardPNG() {
+  const canvas = document.getElementById('ss-canvas');
+  try {
+    if (!navigator.clipboard || typeof ClipboardItem === 'undefined') {
+      showToast('此環境不支援直接複製圖片，請點擊「下載 PNG」或右鍵另存');
+      return;
+    }
+    canvas.toBlob(blob => {
+      if (!blob) { showToast('圖片產生失敗'); return; }
+      navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+        .then(() => showToast('已複製成績單圖片至剪貼簿'))
+        .catch(() => showToast('瀏覽器限制剪貼簿存取，請點擊「下載 PNG」或右鍵另存'));
+    }, 'image/png');
+  } catch (e) {
+    showToast('此環境不支援直接複製圖片，請點擊「下載 PNG」或右鍵另存');
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  loadMatch();
+  document.getElementById('btn-mode-4p').addEventListener('click', () => setMode('4p'));
+  document.getElementById('btn-mode-3p').addEventListener('click', () => setMode('3p'));
+  document.getElementById('btn-toggle-rules').addEventListener('click', () => document.getElementById('rules-drawer').classList.toggle('hidden'));
+  document.getElementById('chk-kiriage').addEventListener('change', e => { state.kiriageMangan = e.target.checked; renderAll(); });
+  document.getElementById('chk-kuitan').addEventListener('change', e => { state.kuitan = e.target.checked; renderAll(); });
+  document.getElementById('btn-sanma-loss').addEventListener('click', () => { state.sanmaTsumo = 'loss'; renderAll(); });
+  document.getElementById('btn-sanma-split').addEventListener('click', () => { state.sanmaTsumo = 'split'; renderAll(); });
+  document.getElementById('btn-sanma-h200').addEventListener('click', () => { state.sanmaHonba = 200; renderAll(); });
+  document.getElementById('btn-sanma-h300').addEventListener('click', () => { state.sanmaHonba = 300; renderAll(); });
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => { state.tab = btn.dataset.tab; renderAll(); });
+  });
+  renderAll();
+});
+</script>
+</body>
+</html>
